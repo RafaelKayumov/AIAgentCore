@@ -98,6 +98,12 @@ install_project() {
   echo "==> Injecting core rules into $ai_core (project-root-relative refs)"
   python3 "$COMPILE_PY" --out "$ai_core" --ref-root ".ai/core"
 
+  echo "==> Linking root-level entry points (so tools auto-discover them)"
+  copy_no_clobber "$ai_core/CLAUDE.md" "$path/CLAUDE.md"
+  copy_no_clobber "$ai_core/AGENTS.md" "$path/AGENTS.md"
+  copy_no_clobber "$ai_core/.cursorrules" "$path/.cursorrules"
+  copy_no_clobber "$ai_core/.windsurfrules" "$path/.windsurfrules"
+
   case "$mode" in
     committed)
       echo "==> Initializing memory bank (committed + transient)"
