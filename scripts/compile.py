@@ -80,7 +80,11 @@ def load_rules() -> list[tuple[str, str]]:
 def wrap_rules(rules: list[tuple[str, str]]) -> str:
     parts: list[str] = []
     for filename, text in rules:
-        tag = RULE_WRAPPERS.get(filename[:2], "behavioral_rules")
+        prefix = filename[:2]
+        if prefix not in RULE_WRAPPERS:
+            die(f"no XML wrapper defined for rule prefix {prefix!r} ({filename}); "
+                f"add it to RULE_WRAPPERS in compile.py")
+        tag = RULE_WRAPPERS[prefix]
         parts.append(f"<{tag}>\n{text.strip()}\n</{tag}>")
     return "\n\n".join(parts)
 
