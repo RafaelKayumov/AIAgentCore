@@ -8,11 +8,13 @@ Reads (hand-maintained sources):
   - Source/rules/*.md                             -> shared universal rules
   - Source/fragments/precedence.md                -> precedence block
   - Source/orchestration/handoff-ticket-schema.md -> shared ticket/status contract
+  - Source/orchestration/model-routing-guide.md   -> shared Architect/Worker routing guide
   - Source/adapters/*.part                        -> thin tool-specific adapters
 
 Writes (generated product):
-  - <out>/_shared/universal-core.md   (the one canonical rule body)
-  - <out>/_shared/handoff-contract.md (the one canonical ticket contract)
+  - <out>/_shared/universal-core.md      (the one canonical rule body)
+  - <out>/_shared/handoff-contract.md    (the one canonical ticket contract)
+  - <out>/_shared/model-routing-guide.md (Architect/Worker routing reference)
   - <out>/AGENTS.md, CLAUDE.md, .cursorrules, .windsurfrules, roo-cline/*.md
 
 Usage:
@@ -105,6 +107,13 @@ def build_handoff_contract() -> str:
     return GENERATED_HEADER + src.read_text(encoding="utf-8").strip() + "\n"
 
 
+def build_model_routing_guide() -> str:
+    src = SOURCE / "orchestration" / "model-routing-guide.md"
+    if not src.is_file():
+        die(f"{src} not found")
+    return GENERATED_HEADER + src.read_text(encoding="utf-8").strip() + "\n"
+
+
 def shared_path(ref_root: str, key: str) -> str:
     return f"{ref_root}/_shared/{key}.md" if ref_root else f"_shared/{key}.md"
 
@@ -134,9 +143,11 @@ def main(argv: list[str] | None = None) -> int:
     precedence = (SOURCE / "fragments" / "precedence.md").read_text(encoding="utf-8").strip()
     universal_core = build_universal_core(rules, precedence)
     handoff = build_handoff_contract()
+    routing = build_model_routing_guide()
 
     write(out / "_shared" / "universal-core.md", universal_core)
     write(out / "_shared" / "handoff-contract.md", handoff)
+    write(out / "_shared" / "model-routing-guide.md", routing)
 
     adapters_dir = SOURCE / "adapters"
     for key, rel in ADAPTERS.items():

@@ -127,7 +127,7 @@ Standardize a `.ai/state/` directory in each project:
 - Tier-2 **Worker** (Fast/Cheap Model):
   - Executes exactly one ticket at a time; does NOT alter architecture.
   - Runs verification and emits a compact status block.
-- MUST consult `orchestration/model-routing-guide.md` for concrete provider/model pairings.
+- MUST consult `_shared/model-routing-guide.md` (shipped with this core) for concrete provider/model pairings.
 
 ## Ticket Contract
 - Each ticket MUST include: `Task ID`, `Target Files`, `Exact Signatures/Interfaces`, `Constraints`, `Verification Command`, `Acceptance Criteria`.

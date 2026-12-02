@@ -8,6 +8,10 @@ Configure one **reasoning** model (Architect) and one **fast/cheap** model (Work
 
 ## Routing Table
 
+> **Note:** model names below are examples and go stale quickly. For each provider choose
+> the strongest available reasoning model for Tier-1 and the current cheapest fast model
+> for Tier-2; the split (reasoning vs. mechanical) is what matters, not the exact names.
+
 | Provider | Tier-1 Architect (Reasoning) | Tier-2 Worker (Fast) |
 |---|---|---|
 | DeepSeek | `deepseek-reasoner` (R1) / `deepseek-chat` (V3/Pro) | `deepseek-chat` (non-thinking) |
