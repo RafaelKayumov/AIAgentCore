@@ -53,8 +53,12 @@ EOF
 }
 
 compile() {
+  local only="${1:-}" all="${2:-}"
   echo "==> Compiling Distributable/ from Source/"
-  python3 "$COMPILE_PY" --ref-root "$CORE_ROOT/Distributable"
+  local args=(--ref-root "$CORE_ROOT/Distributable")
+  [ -n "$only" ] && args+=(--only "$only")
+  [ -n "$all" ] && args+=(--all)
+  python3 "$COMPILE_PY" "${args[@]}"
 }
 
 # Copy $1 -> $2 without overwriting an existing file.
@@ -83,7 +87,7 @@ append_gitignore() {
 
 install_global() {
   local only="${1:-}" all="${2:-}"
-  compile
+  compile "$only" "$all"
   local extra=()
   [ -n "$only" ] && extra+=(--only "$only")
   [ -n "$all" ] && extra+=(--all)
@@ -100,7 +104,7 @@ install_project() {
   local ai_state="$path/.ai/state"
 
   echo "==> Injecting core rules into $ai_core (project-root-relative refs)"
-  python3 "$COMPILE_PY" --out "$ai_core" --ref-root ".ai/core"
+  python3 "$COMPILE_PY" --out "$ai_core" --ref-root ".ai/core" --all
 
   echo "==> Linking root-level entry points (so tools auto-discover them)"
   while IFS= read -r f; do

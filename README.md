@@ -9,8 +9,8 @@ domain-specific presets (such as `ios-project-preset`).
 ## Philosophy
 
 - **Single Source of Truth (SSOT).** Every rule, contract, and template is authored
-  exactly once under `Source/`. The consumable product under `Distributable/` is fully
-  generated — never hand-edited, never duplicated by hand.
+  exactly once under `Source/`. The consumable product is generated on demand into a local
+  `Distributable/` — never hand-edited, never committed.
 - **Reference, don't duplicate.** Tool entry points are thin adapters that reference one
   shared rule body, instead of embedding copies. Harnesses that don't follow references get
   a *flattened* (generated, self-contained) copy instead. A `make validate` gate enforces
@@ -27,51 +27,38 @@ domain-specific presets (such as `ios-project-preset`).
 
 ## Repository layout — Source vs Distributable
 
-- **`Source/`** is the source of truth we *maintain* when evolving this preset.
-- **`Distributable/`** is the generated *product* designed to be injected and used by
-  agents. Regenerate it; never edit it.
+- **`Source/`** is the source of truth we *maintain* — and the only thing committed to git.
+- **`Distributable/`** is the generated *product* built on demand on your machine. It is
+  gitignored, regenerated on every `--global` / `--project`, and never edited or committed.
 
 ```text
 ai-agent-core/
 ├── README.md
 ├── Makefile
-├── .gitignore
-├── .gitattributes                 # Distributable/** linguist-generated=true
+├── .gitignore                    # ignores Distributable/ (generated)
 ├── scripts/
-│   ├── compile.py                 # Source/ -> Distributable/ (stdlib, deterministic)
-│   ├── harnesses.py               # reads harnesses.json for list / install
-│   ├── validate.py                # schema + dedup + header integrity checks
-│   └── install.sh                 # --global | --list | --project | --update
-├── Source/                        # SOURCE OF TRUTH — hand-maintained
-│   ├── harnesses.json             # harness matrix: paths, delivery, content strategy
-│   ├── rules/                     # 00..05 universal rules
-│   ├── fragments/precedence.md    # precedence block (single source)
-│   ├── orchestration/
-│   │   ├── model-routing-guide.md
-│   │   └── handoff-ticket-schema.md   # single source of the ticket/status contract
-│   ├── memory-bank/               # PROJECT_CONTEXT, DECISIONS (index), ADR-TEMPLATE, ACTIVE_PLAN, HANDOFF_LOG
-│   ├── workflows/                 # task-decomposition, root-cause-debugging, evolve-rules, pre-flight audit
-│   └── adapters/                  # thin tool deltas (the ONLY tool-specific content)
-│       ├── agents.part            # -> AGENTS.md (OpenCode, Codex, DSH, ~/.agents)
-│       ├── claude.part            # -> CLAUDE.md
-│       ├── gemini.part            # -> GEMINI.md
-│       ├── qwen.part              # -> QWEN.md
-│       ├── cursor.part            # -> .cursorrules
-│       ├── windsurf.part          # -> .windsurfrules
-│       ├── architect-mode.part    # -> roo-cline/architect-mode.md
-│       └── code-worker-mode.part  # -> roo-cline/code-worker-mode.md
-└── Distributable/                 # PRODUCT — generated, DO NOT EDIT
-    ├── _shared/
-    │   ├── universal-core.md      # the one canonical rule body (precedence + all rules)
-    │   ├── handoff-contract.md    # the one canonical ticket/status contract
-    │   └── model-routing-guide.md # Architect/Worker routing reference
-    ├── AGENTS.md                  # thin adapter -> references _shared/
-    ├── CLAUDE.md                  # thin adapter -> references _shared/ + Task routing
-    ├── .cursorrules
-    ├── .windsurfrules
-    └── roo-cline/
-        ├── architect-mode.md
-        └── code-worker-mode.md
+│   ├── compile.py                # Source/ -> Distributable/ (stdlib, on-demand)
+│   ├── harnesses.py              # reads harnesses.json for list / install
+│   ├── validate.py               # schema + dedup + header integrity checks
+│   └── install.sh                # --global | --list | --project | --update
+└── Source/                       # SOURCE OF TRUTH — the only thing committed
+    ├── harnesses.json            # harness matrix: paths, delivery, content strategy
+    ├── rules/                    # 00..05 universal rules
+    ├── fragments/precedence.md   # precedence block (single source)
+    ├── orchestration/
+    │   ├── model-routing-guide.md
+    │   └── handoff-ticket-schema.md   # single source of the ticket/status contract
+    ├── memory-bank/              # PROJECT_CONTEXT, DECISIONS (index), ADR-TEMPLATE, ACTIVE_PLAN, HANDOFF_LOG
+    ├── workflows/                # task-decomposition, root-cause-debugging, evolve-rules, pre-flight audit
+    └── adapters/                 # thin tool deltas (the ONLY tool-specific content)
+        ├── agents.part           # -> AGENTS.md (OpenCode, Codex, DSH, ~/.agents)
+        ├── claude.part           # -> CLAUDE.md
+        ├── gemini.part           # -> GEMINI.md
+        ├── qwen.part             # -> QWEN.md
+        ├── cursor.part           # -> .cursorrules
+        ├── windsurf.part         # -> .windsurfrules
+        ├── architect-mode.part   # -> roo-cline/architect-mode.md
+        └── code-worker-mode.part # -> roo-cline/code-worker-mode.md
 ```
 
 ## Harness registry (`Source/harnesses.json`)
@@ -95,6 +82,11 @@ strategy — is declared in `Source/harnesses.json`, the single source of truth 
 | `--list` | print the harness matrix (id, global path, delivery, strategy, installed status). |
 | `--project <path>` | inject compiled adapters + `_shared/` into `<path>/.ai/core/` and copy root-level entry points to the project root. |
 
+`Distributable/` is gitignored and rebuilt on demand: `--global` (and `--project`) generate
+only the entry points for the harnesses being installed — `enabled_by_default` by default,
+or the ones named by `--only` / `--all`. Flattened duplication therefore scales with what
+you actually install, and never enters git history.
+
 DeepSeek Harness reads `~/.dsh/AGENTS.md` and `~/.agents/AGENTS.md` as one user-global
 group and deduplicates identical content, so both are linked to the same file without
 double-loading; `~/.agents/` also serves the emerging cross-agent global standard.
@@ -111,10 +103,9 @@ double-loading; `~/.agents/` also serves the emerging cross-agent global standar
 ```bash
 git clone <your-remote> ~/.ai-core
 cd ~/.ai-core
-make compile                      # populate Distributable/
 ./scripts/install.sh --list       # see the harness matrix
-./scripts/install.sh --global     # install enabled harnesses
-# or restrict to a subset:
+./scripts/install.sh --global     # compile + install enabled harnesses
+# or restrict to a subset (compiles only those):
 # ./scripts/install.sh --global --only codex,gemini-cli
 ```
 
@@ -157,22 +148,23 @@ and preset repos are never modified or committed without explicit approval — s
 ## Makefile targets
 
 ```text
-make compile                 # Source/ -> Distributable/
+make compile                 # compile all harnesses Source/ -> Distributable/
 make install-global          # compile + install enabled harnesses
 make install-global HARNESSES=codex,gemini-cli   # restrict to named ids
 make list                    # print the harness matrix
 make inject-to-project PROJECT=/path/to/project [MEMORY_BANK=transient]
 make update                  # git pull --rebase + recompile + refresh harnesses
-make validate                # compile + schema/dedup/header checks + drift check
-make clean                   # delete Distributable/
+make validate                # compile (all) to a temp dir + schema/dedup/header checks
+make clean                   # delete the local Distributable/
 ```
 
 ## Design principles
 
 1. **Zero placeholders** — every script, rule, template, and workflow is complete and executable.
 2. **Deterministic build** — `compile.py` is stdlib-only, reproducible, and contains no rule prose.
-3. **No duplication** — one authored copy under `Source/`, generated copies under
-   `Distributable/`, enforced per content strategy by `validate.py`.
+3. **No hand duplication** — rules are authored once under `Source/`; every generated copy
+   is derived on demand (and `Distributable/` is never committed), enforced per content
+   strategy by `validate.py`.
 4. **Never fabricate** — `UNKNOWN` over guesswork, `[ASSUMPTION]` over silent assumption.
 
 ## License

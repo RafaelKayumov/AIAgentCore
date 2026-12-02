@@ -8,8 +8,8 @@ INSTALL := ./scripts/install.sh
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 
-compile: ## Compile Source/ -> Distributable/
-	$(COMPILE)
+compile: ## Compile all harnesses Source/ -> Distributable/
+	$(COMPILE) --all
 
 install-global: ## Compile + install enabled global harnesses (HARNESSES=id1,id2 to restrict)
 	$(INSTALL) --global $(if $(HARNESSES),--only $(HARNESSES))
@@ -24,13 +24,12 @@ inject-to-project: ## Inject into a project: make inject-to-project PROJECT=/pat
 update: ## git pull --rebase + recompile + refresh global harnesses
 	$(INSTALL) --update
 
-validate: ## Compile + schema/dedup/header checks + drift check
+validate: ## Compile all harnesses to a temp dir + schema/dedup/header checks
 	python3 -m py_compile scripts/compile.py scripts/validate.py scripts/harnesses.py
-	$(COMPILE)
-	python3 scripts/validate.py
-	@git diff --exit-code -- Distributable/ >/dev/null 2>&1 \
-		&& echo "validate: Distributable/ is in sync" \
-		|| { echo "DRIFT: Distributable/ differs from generated output; run make compile"; exit 1; }
+	@tmp=$$(mktemp -d); \
+	python3 scripts/compile.py --all --out "$$tmp" && \
+	python3 scripts/validate.py --dist "$$tmp"; \
+	rc=$$?; rm -rf "$$tmp"; exit $$rc
 
-clean: ## Delete the generated Distributable/
+clean: ## Delete the local generated Distributable/
 	rm -rf Distributable

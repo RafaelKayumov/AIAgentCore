@@ -24,7 +24,9 @@ Each adapter renders in one of two strategies declared by its harnesses:
                     treat references as literal text and do not auto-read them.
 
 Usage:
-  python3 scripts/compile.py                              # -> Distributable/
+  python3 scripts/compile.py                              # enabled_by_default -> Distributable/
+  python3 scripts/compile.py --only codex,gemini-cli      # only those harnesses
+  python3 scripts/compile.py --all                        # every harness (incl. opt-in)
   python3 scripts/compile.py --out <dir> --ref-root ""    # -> project .ai/core/
 """
 
@@ -107,6 +109,20 @@ def adapter_mapping(harnesses: list[dict]) -> dict[str, tuple[str, str]]:
     return mapping
 
 
+def select_harnesses(harnesses: list[dict], only: str | None, all_: bool) -> list[dict]:
+    """Resolve the harnesses to generate: --all, --only ids, or enabled_by_default."""
+    if all_:
+        return list(harnesses)
+    if only:
+        wanted = [x.strip() for x in only.split(",") if x.strip()]
+        by_id = {h.get("id"): h for h in harnesses}
+        missing = [i for i in wanted if i not in by_id]
+        if missing:
+            die(f"unknown harness id(s): {', '.join(missing)}")
+        return [by_id[i] for i in wanted]
+    return [h for h in harnesses if h.get("enabled_by_default")]
+
+
 def wrap_rules(rules: list[tuple[str, str]]) -> str:
     parts: list[str] = []
     for filename, text in rules:
@@ -167,6 +183,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="output directory (default: Distributable/)")
     parser.add_argument("--ref-root", default="~/.ai-core/Distributable",
                         help="prefix for references; pass empty string for relative refs")
+    parser.add_argument("--only", help="comma-separated harness ids to generate")
+    parser.add_argument("--all", action="store_true",
+                        help="generate all harnesses (default: enabled_by_default only)")
     args = parser.parse_args(argv)
 
     out = pathlib.Path(args.out)
@@ -183,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
     write(out / "_shared" / "model-routing-guide.md", GENERATED_HEADER + routing_body)
 
     adapters_dir = SOURCE / "adapters"
-    mapping = adapter_mapping(load_harnesses())
+    mapping = adapter_mapping(select_harnesses(load_harnesses(), args.only, args.all))
     for part, (dist, strategy) in sorted(mapping.items()):
         src = adapters_dir / f"{part}.part"
         if not src.is_file():

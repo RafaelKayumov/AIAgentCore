@@ -4,3 +4,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Generated product — built on demand by compile.py, never committed.
+Distributable/
