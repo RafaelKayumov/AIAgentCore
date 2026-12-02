@@ -136,6 +136,15 @@ install_project() {
 
 update() {
   echo "==> Pulling latest (git pull --rebase)"
+  if ! git -C "$REPO_ROOT" remote -v 2>/dev/null | grep -q .; then
+    echo "error: no git remote configured — cannot --update" >&2
+    exit 1
+  fi
+  if ! git -C "$REPO_ROOT" diff --quiet --exit-code \
+     || ! git -C "$REPO_ROOT" diff --cached --quiet --exit-code; then
+    echo "error: working tree has uncommitted changes — commit or stash before --update" >&2
+    exit 1
+  fi
   git -C "$REPO_ROOT" pull --rebase
   compile
   link_global
@@ -157,11 +166,22 @@ main() {
     esac
   done
 
+  local actions=0
+  [ -n "$do_update" ] && actions=$((actions+1))
+  [ -n "$do_global" ] && actions=$((actions+1))
+  [ -n "$project" ]   && actions=$((actions+1))
+  if [ "$actions" -gt 1 ]; then
+    echo "error: --global, --project, and --update are mutually exclusive" >&2
+    exit 1
+  fi
+  if [ "$actions" -eq 0 ]; then
+    usage
+    exit 1
+  fi
+
   if [ -n "$do_update" ]; then update; exit 0; fi
   if [ -n "$do_global" ]; then install_global; exit 0; fi
-  if [ -n "$project" ]; then install_project "$project" "$mode"; exit 0; fi
-  usage
-  exit 1
+  install_project "$project" "$mode"
 }
 
 main "$@"
