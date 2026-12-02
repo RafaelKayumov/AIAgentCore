@@ -7,7 +7,7 @@ Goal: turn a friction event into a durable rule patch — gated by explicit huma
 
 ## Steps
 1. **Capture**: copy the `Observation`, `Target`, and `Proposed Rule Diff` from the reflection block.
-2. **Localize**: choose the exact file — universal behavior → `~/.ai-core/Source/rules/`; project domain → `.ai/` or `~/.ios-preset/rules/`.
+2. **Localize**: choose the exact file — universal behavior → `~/.ai-core/Source/rules/`; project/domain → the project's `.ai/` domain-rules directory (or your domain preset repo's `rules/`).
 3. **Draft the diff**: a max-6-line `✅ DO / ❌ DON'T` snippet in RFC-2119 language.
 4. **Present options** (MUST wait for the user):
    - `[1] Apply & Commit`

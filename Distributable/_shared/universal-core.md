@@ -166,7 +166,7 @@ BLOCKER_REASON: <only when BLOCKED>
 ```
 [SELF-REFLECTION]
 Observation: <1-sentence summary of what went wrong or which preference emerged>
-Target: <exact file path in ~/.ai-core/Source/rules/ for universal rules, or project .ai/ / ~/.ios-preset/rules/ for domain rules>
+Target: <exact file path — `~/.ai-core/Source/rules/` for universal rules, or the project's `.ai/` domain-rules directory for domain rules>
 Proposed Rule Diff: <✅ DO / ❌ DON'T snippet, max 6 lines>
 Action Options: [1] Apply & Commit | [2] Apply Locally Only (No Commit) | [3] Reject | [4] Edit Rule
 ```
