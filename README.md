@@ -12,8 +12,9 @@ domain-specific presets (such as `ios-project-preset`).
   exactly once under `Source/`. The consumable product under `Distributable/` is fully
   generated — never hand-edited, never duplicated by hand.
 - **Reference, don't duplicate.** Tool entry points are thin adapters that reference one
-  shared rule body, instead of embedding copies. A `make validate` gate asserts the shared
-  body appears exactly once.
+  shared rule body, instead of embedding copies. Harnesses that don't follow references get
+  a *flattened* (generated, self-contained) copy instead. A `make validate` gate enforces
+  the invariant per content strategy.
 - **Universal model compatibility.** Compiled prompts use clean Markdown + semantic XML
   wrappers so they parse reliably across Claude, GPT, DeepSeek, Qwen, Kimi, and
   open-weight models.
@@ -38,9 +39,11 @@ ai-agent-core/
 ├── .gitattributes                 # Distributable/** linguist-generated=true
 ├── scripts/
 │   ├── compile.py                 # Source/ -> Distributable/ (stdlib, deterministic)
-│   ├── validate.py                # dedup + header integrity checks
-│   └── install.sh                 # --global | --project <path> | --update
+│   ├── harnesses.py               # reads harnesses.json for list / install
+│   ├── validate.py                # schema + dedup + header integrity checks
+│   └── install.sh                 # --global | --list | --project | --update
 ├── Source/                        # SOURCE OF TRUTH — hand-maintained
+│   ├── harnesses.json             # harness matrix: paths, delivery, content strategy
 │   ├── rules/                     # 00..05 universal rules
 │   ├── fragments/precedence.md    # precedence block (single source)
 │   ├── orchestration/
@@ -49,12 +52,14 @@ ai-agent-core/
 │   ├── memory-bank/               # PROJECT_CONTEXT, DECISIONS (index), ADR-TEMPLATE, ACTIVE_PLAN, HANDOFF_LOG
 │   ├── workflows/                 # task-decomposition, root-cause-debugging, evolve-rules, pre-flight audit
 │   └── adapters/                  # thin tool deltas (the ONLY tool-specific content)
-│       ├── agents.part            # -> Distributable/AGENTS.md
-│       ├── claude.part            # -> Distributable/CLAUDE.md
-│       ├── cursor.part            # -> Distributable/.cursorrules
-│       ├── windsurf.part          # -> Distributable/.windsurfrules
-│       ├── architect-mode.part    # -> Distributable/roo-cline/architect-mode.md
-│       └── code-worker-mode.part  # -> Distributable/roo-cline/code-worker-mode.md
+│       ├── agents.part            # -> AGENTS.md (OpenCode, Codex, DSH, ~/.agents)
+│       ├── claude.part            # -> CLAUDE.md
+│       ├── gemini.part            # -> GEMINI.md
+│       ├── qwen.part              # -> QWEN.md
+│       ├── cursor.part            # -> .cursorrules
+│       ├── windsurf.part          # -> .windsurfrules
+│       ├── architect-mode.part    # -> roo-cline/architect-mode.md
+│       └── code-worker-mode.part  # -> roo-cline/code-worker-mode.md
 └── Distributable/                 # PRODUCT — generated, DO NOT EDIT
     ├── _shared/
     │   ├── universal-core.md      # the one canonical rule body (precedence + all rules)
@@ -69,15 +74,26 @@ ai-agent-core/
         └── code-worker-mode.md
 ```
 
-## How the product is consumed (reference vs. injection)
+## Harness registry (`Source/harnesses.json`)
 
-| Mode | Mechanism | References |
-|---|---|---|
-| `--global` | symlink `CLAUDE.md → ~/.claude/CLAUDE.md`; `AGENTS.md → ~/.config/opencode/AGENTS.md`, `~/.dsh/AGENTS.md`, `~/.agents/AGENTS.md` | **Absolute** `~/.ai-core/Distributable/_shared/…`, so symlinks resolve. Single source on the machine, always fresh on `--update`. |
-| `--project <path>` | inject thin adapters + `_shared/` into `<path>/.ai/core/`, plus root-level entry points (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`) so each tool auto-discovers them | **Relative** `_shared/…`, so the project is self-contained (no `~/.ai-core` required on a teammate's machine). |
+Every supported harness — its global path, project path, delivery mode, and content
+strategy — is declared in `Source/harnesses.json`, the single source of truth consumed by
+`compile.py`, `scripts/harnesses.py`, and `validate.py`. Two content strategies exist:
 
-For Cursor/Windsurf global settings (pasted into a settings panel), the thin files reference
-`~/.ai-core/Distributable/_shared/…`, which exists on disk, so the agent can read them.
+- **`thin_reference`** — the entry point points at `_shared/universal-core.md` (one copy,
+  no duplication). Used where the harness follows file references (Claude Code).
+- **`flattened`** — the entry point embeds the shared bodies inline, for harnesses that
+  treat references as literal text (DSH, Codex, OpenCode, Cursor, …). These are *generated*
+  copies of the same canonical body; `validate.py` asserts they embed each rule exactly once
+  and that thin targets embed it zero times.
+
+| Mode | Mechanism |
+|---|---|
+| `--global` | compile, then for every `enabled_by_default` harness: **symlink** / **copy** its entry point to `global_path`, or print a **manual** paste note. |
+| `--global --only id1,id2` | install only the named harnesses. |
+| `--global --all` | include opt-in harnesses (Cursor/Windsurf/Cline/Roo modes are manual). |
+| `--list` | print the harness matrix (id, global path, delivery, strategy, installed status). |
+| `--project <path>` | inject compiled adapters + `_shared/` into `<path>/.ai/core/` and copy root-level entry points to the project root. |
 
 DeepSeek Harness reads `~/.dsh/AGENTS.md` and `~/.agents/AGENTS.md` as one user-global
 group and deduplicates identical content, so both are linked to the same file without
@@ -96,7 +112,10 @@ double-loading; `~/.agents/` also serves the emerging cross-agent global standar
 git clone <your-remote> ~/.ai-core
 cd ~/.ai-core
 make compile                      # populate Distributable/
-./scripts/install.sh --global
+./scripts/install.sh --list       # see the harness matrix
+./scripts/install.sh --global     # install enabled harnesses
+# or restrict to a subset:
+# ./scripts/install.sh --global --only codex,gemini-cli
 ```
 
 ## Memory bank (`.ai/state/`)
@@ -139,10 +158,12 @@ and preset repos are never modified or committed without explicit approval — s
 
 ```text
 make compile                 # Source/ -> Distributable/
-make install-global          # compile + symlink global entry points
+make install-global          # compile + install enabled harnesses
+make install-global HARNESSES=codex,gemini-cli   # restrict to named ids
+make list                    # print the harness matrix
 make inject-to-project PROJECT=/path/to/project [MEMORY_BANK=transient]
-make update                  # git pull --rebase + recompile + refresh symlinks
-make validate                # compile + dedup/header checks + drift check
+make update                  # git pull --rebase + recompile + refresh harnesses
+make validate                # compile + schema/dedup/header checks + drift check
 make clean                   # delete Distributable/
 ```
 
@@ -150,7 +171,8 @@ make clean                   # delete Distributable/
 
 1. **Zero placeholders** — every script, rule, template, and workflow is complete and executable.
 2. **Deterministic build** — `compile.py` is stdlib-only, reproducible, and contains no rule prose.
-3. **No duplication** — one authored copy, one generated copy, enforced by `validate.py`.
+3. **No duplication** — one authored copy under `Source/`, generated copies under
+   `Distributable/`, enforced per content strategy by `validate.py`.
 4. **Never fabricate** — `UNKNOWN` over guesswork, `[ASSUMPTION]` over silent assumption.
 
 ## License

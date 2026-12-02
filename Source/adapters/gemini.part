@@ -1,0 +1,8 @@
+# GEMINI.md — Gemini CLI Instructions
+
+{{REF:universal-core}}
+
+{{REF:handoff-contract}}
+
+## Tool note
+GEMINI.md is Gemini CLI's global instruction file. Project- or domain-specific rules take precedence wherever they conflict with these universal rules.

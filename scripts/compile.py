@@ -9,13 +9,19 @@ Reads (hand-maintained sources):
   - Source/fragments/precedence.md                -> precedence block
   - Source/orchestration/handoff-ticket-schema.md -> shared ticket/status contract
   - Source/orchestration/model-routing-guide.md   -> shared Architect/Worker routing guide
+  - Source/harnesses.json                         -> harness matrix (single source of truth)
   - Source/adapters/*.part                        -> thin tool-specific adapters
 
 Writes (generated product):
   - <out>/_shared/universal-core.md      (the one canonical rule body)
   - <out>/_shared/handoff-contract.md    (the one canonical ticket contract)
   - <out>/_shared/model-routing-guide.md (Architect/Worker routing reference)
-  - <out>/AGENTS.md, CLAUDE.md, .cursorrules, .windsurfrules, roo-cline/*.md
+  - one entry point per distinct adapter_part in Source/harnesses.json
+
+Each adapter renders in one of two strategies declared by its harnesses:
+  - thin_reference: the adapter references the shared files (one copy, no duplication).
+  - flattened:      the adapter embeds the shared bodies inline, for harnesses that
+                    treat references as literal text and do not auto-read them.
 
 Usage:
   python3 scripts/compile.py                              # -> Distributable/
@@ -25,6 +31,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import pathlib
 import sys
 
@@ -46,18 +53,8 @@ RULE_WRAPPERS = {
     "05": "self_reflection",
 }
 
-# Adapter source stem -> path relative to the output directory.
-ADAPTERS = {
-    "agents": "AGENTS.md",
-    "claude": "CLAUDE.md",
-    "cursor": ".cursorrules",
-    "windsurf": ".windsurfrules",
-    "architect-mode": "roo-cline/architect-mode.md",
-    "code-worker-mode": "roo-cline/code-worker-mode.md",
-}
-
 # Placeholders found in adapters, and the sentence each one expands to in
-# reference mode (bundle mode inlines the shared file body instead).
+# reference mode. Flattened mode inlines the shared file body instead.
 REF_TEMPLATES = {
     "universal-core": "Follow the universal behavioral rules in `{path}`.",
     "handoff-contract": "Use the Architect→Worker ticket and status contract in `{path}`.",
@@ -79,6 +76,37 @@ def load_rules() -> list[tuple[str, str]]:
     return [(p.name, p.read_text(encoding="utf-8")) for p in files]
 
 
+def load_harnesses() -> list[dict]:
+    src = SOURCE / "harnesses.json"
+    if not src.is_file():
+        die(f"{src} not found")
+    try:
+        data = json.loads(src.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        die(f"{src}: invalid JSON: {exc}")
+    harnesses = data.get("harnesses")
+    if not isinstance(harnesses, list) or not harnesses:
+        die(f"{src}: missing non-empty 'harnesses' list")
+    return harnesses
+
+
+def adapter_mapping(harnesses: list[dict]) -> dict[str, tuple[str, str]]:
+    """Map each distinct adapter_part to (dist_filename, content_strategy)."""
+    mapping: dict[str, tuple[str, str]] = {}
+    for harness in harnesses:
+        part = harness.get("adapter_part")
+        dist = harness.get("dist_filename")
+        strategy = harness.get("content_strategy", "thin_reference")
+        if not part or not dist:
+            continue
+        if part in mapping:
+            if mapping[part] != (dist, strategy):
+                die(f"harnesses.json: adapter_part {part!r} has conflicting targets/strategies")
+            continue
+        mapping[part] = (dist, strategy)
+    return mapping
+
+
 def wrap_rules(rules: list[tuple[str, str]]) -> str:
     parts: list[str] = []
     for filename, text in rules:
@@ -91,34 +119,37 @@ def wrap_rules(rules: list[tuple[str, str]]) -> str:
     return "\n\n".join(parts)
 
 
-def build_universal_core(rules: list[tuple[str, str]], precedence: str) -> str:
+def universal_core_body(rules: list[tuple[str, str]], precedence: str) -> str:
     return (
-        GENERATED_HEADER
-        + "# Universal AI Agent Core\n\n"
+        "# Universal AI Agent Core\n\n"
         + "<precedence>\n" + precedence + "\n</precedence>\n\n"
         + "<universal_core>\n" + wrap_rules(rules) + "\n</universal_core>\n"
     )
 
 
-def build_handoff_contract() -> str:
+def handoff_contract_body() -> str:
     src = SOURCE / "orchestration" / "handoff-ticket-schema.md"
     if not src.is_file():
         die(f"{src} not found")
-    return GENERATED_HEADER + src.read_text(encoding="utf-8").strip() + "\n"
+    return src.read_text(encoding="utf-8").strip() + "\n"
 
 
-def build_model_routing_guide() -> str:
+def model_routing_guide_body() -> str:
     src = SOURCE / "orchestration" / "model-routing-guide.md"
     if not src.is_file():
         die(f"{src} not found")
-    return GENERATED_HEADER + src.read_text(encoding="utf-8").strip() + "\n"
+    return src.read_text(encoding="utf-8").strip() + "\n"
 
 
 def shared_path(ref_root: str, key: str) -> str:
     return f"{ref_root}/_shared/{key}.md" if ref_root else f"_shared/{key}.md"
 
 
-def render_adapter(text: str, ref_root: str) -> str:
+def render_adapter(text: str, ref_root: str, strategy: str, bodies: dict[str, str]) -> str:
+    if strategy == "flattened":
+        for key, body in bodies.items():
+            text = text.replace(f"{{{{REF:{key}}}}}", body)
+        return text
     for key, template in REF_TEMPLATES.items():
         text = text.replace(f"{{{{REF:{key}}}}}", template.format(path=shared_path(ref_root, key)))
     return text
@@ -141,24 +172,27 @@ def main(argv: list[str] | None = None) -> int:
     out = pathlib.Path(args.out)
     rules = load_rules()
     precedence = (SOURCE / "fragments" / "precedence.md").read_text(encoding="utf-8").strip()
-    universal_core = build_universal_core(rules, precedence)
-    handoff = build_handoff_contract()
-    routing = build_model_routing_guide()
 
-    write(out / "_shared" / "universal-core.md", universal_core)
-    write(out / "_shared" / "handoff-contract.md", handoff)
-    write(out / "_shared" / "model-routing-guide.md", routing)
+    core_body = universal_core_body(rules, precedence)
+    handoff_body = handoff_contract_body()
+    routing_body = model_routing_guide_body()
+    bodies = {"universal-core": core_body, "handoff-contract": handoff_body}
+
+    write(out / "_shared" / "universal-core.md", GENERATED_HEADER + core_body)
+    write(out / "_shared" / "handoff-contract.md", GENERATED_HEADER + handoff_body)
+    write(out / "_shared" / "model-routing-guide.md", GENERATED_HEADER + routing_body)
 
     adapters_dir = SOURCE / "adapters"
-    for key, rel in ADAPTERS.items():
-        src = adapters_dir / f"{key}.part"
+    mapping = adapter_mapping(load_harnesses())
+    for part, (dist, strategy) in sorted(mapping.items()):
+        src = adapters_dir / f"{part}.part"
         if not src.is_file():
-            die(f"{src} not found")
+            die(f"{src} not found (referenced by harnesses.json)")
         text = src.read_text(encoding="utf-8")
-        rendered = render_adapter(text, args.ref_root)
-        write(out / rel, GENERATED_HEADER + rendered.strip() + "\n")
+        rendered = render_adapter(text, args.ref_root, strategy, bodies)
+        write(out / dist, GENERATED_HEADER + rendered.strip() + "\n")
 
-    print(f"compiled {len(rules)} rules -> {out}")
+    print(f"compiled {len(rules)} rules and {len(mapping)} adapters -> {out}")
     return 0
 
 

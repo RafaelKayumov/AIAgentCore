@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "harnesses": [
+    {
+      "id": "claude-code",
+      "display_name": "Claude Code",
+      "adapter_part": "claude",
+      "dist_filename": "CLAUDE.md",
+      "global_path": "~/.claude/CLAUDE.md",
+      "project_path": "CLAUDE.md",
+      "global_delivery": "symlink",
+      "content_strategy": "thin_reference",
+      "enabled_by_default": true,
+      "overlap_notes": "Claude Code follows file references, so the thin adapter suffices."
+    },
+    {
+      "id": "opencode",
+      "display_name": "OpenCode",
+      "adapter_part": "agents",
+      "dist_filename": "AGENTS.md",
+      "global_path": "~/.config/opencode/AGENTS.md",
+      "project_path": "AGENTS.md",
+      "global_delivery": "symlink",
+      "content_strategy": "flattened",
+      "enabled_by_default": true,
+      "overlap_notes": "May fall back to ~/.claude/CLAUDE.md; CLAUDE.md stays thin so the overlap is a one-line pointer, not the full body."
+    },
+    {
+      "id": "deepseek-dsh",
+      "display_name": "DeepSeek Desktop Harness",
+      "adapter_part": "agents",
+      "dist_filename": "AGENTS.md",
+      "global_path": "~/.dsh/AGENTS.md",
+      "project_path": "AGENTS.md",
+      "global_delivery": "symlink",
+      "content_strategy": "flattened",
+      "enabled_by_default": true,
+      "overlap_notes": "DSH also reads ~/.agents/AGENTS.md in one group and deduplicates identical content, so both links render once."
+    },
+    {
+      "id": "agents-standard",
+      "display_name": "Cross-agent ~/.agents standard",
+      "adapter_part": "agents",
+      "dist_filename": "AGENTS.md",
+      "global_path": "~/.agents/AGENTS.md",
+      "project_path": null,
+      "global_delivery": "symlink",
+      "content_strategy": "flattened",
+      "enabled_by_default": true,
+      "overlap_notes": "Shared universal standard. Identical content to ~/.dsh/AGENTS.md, so DSH's single-group dedup collapses them."
+    },
+    {
+      "id": "codex",
+      "display_name": "OpenAI Codex CLI",
+      "adapter_part": "agents",
+      "dist_filename": "AGENTS.md",
+      "global_path": "~/.codex/AGENTS.md",
+      "project_path": "AGENTS.md",
+      "global_delivery": "symlink",
+      "content_strategy": "flattened",
+      "enabled_by_default": true,
+      "overlap_notes": ""
+    },
+    {
+      "id": "gemini-cli",
+      "display_name": "Gemini CLI",
+      "adapter_part": "gemini",
+      "dist_filename": "GEMINI.md",
+      "global_path": "~/.gemini/GEMINI.md",
+      "project_path": "GEMINI.md",
+      "global_delivery": "symlink",
+      "content_strategy": "flattened",
+      "enabled_by_default": true,
+      "overlap_notes": ""
+    },
+    {
+      "id": "qwen-code",
+      "display_name": "Qwen Code",
+      "adapter_part": "qwen",
+      "dist_filename": "QWEN.md",
+      "global_path": "~/.qwen/QWEN.md",
+      "project_path": "QWEN.md",
+      "global_delivery": "symlink",
+      "content_strategy": "flattened",
+      "enabled_by_default": true,
+      "overlap_notes": ""
+    },
+    {
+      "id": "cursor",
+      "display_name": "Cursor",
+      "adapter_part": "cursor",
+      "dist_filename": ".cursorrules",
+      "global_path": "~/.cursor/rules/ai-agent-core.mdc",
+      "project_path": ".cursorrules",
+      "global_delivery": "manual",
+      "content_strategy": "flattened",
+      "enabled_by_default": true,
+      "overlap_notes": "Cursor stores rules in its app DB; paste into Settings → Rules, or drop the .mdc into ~/.cursor/rules/."
+    },
+    {
+      "id": "windsurf",
+      "display_name": "Windsurf",
+      "adapter_part": "windsurf",
+      "dist_filename": ".windsurfrules",
+      "global_path": "~/.codeium/windsurf/memories/global_rules.md",
+      "project_path": ".windsurfrules",
+      "global_delivery": "manual",
+      "content_strategy": "flattened",
+      "enabled_by_default": true,
+      "overlap_notes": "Create ~/.codeium/windsurf/memories/global_rules.md from the dist file, or paste into global memories."
+    },
+    {
+      "id": "cline",
+      "display_name": "Cline",
+      "adapter_part": "agents",
+      "dist_filename": "AGENTS.md",
+      "global_path": null,
+      "project_path": null,
+      "global_delivery": "manual",
+      "content_strategy": "flattened",
+      "enabled_by_default": false,
+      "overlap_notes": "Rules live in the extension; use the compiled AGENTS.md manually via project .clinerules/."
+    },
+    {
+      "id": "roo-code-architect",
+      "display_name": "Roo Code — Architect Mode",
+      "adapter_part": "architect-mode",
+      "dist_filename": "roo-cline/architect-mode.md",
+      "global_path": null,
+      "project_path": null,
+      "global_delivery": "manual",
+      "content_strategy": "flattened",
+      "enabled_by_default": false,
+      "overlap_notes": "Paste as a custom mode system prompt."
+    },
+    {
+      "id": "roo-code-worker",
+      "display_name": "Roo Code — Code Worker Mode",
+      "adapter_part": "code-worker-mode",
+      "dist_filename": "roo-cline/code-worker-mode.md",
+      "global_path": null,
+      "project_path": null,
+      "global_delivery": "manual",
+      "content_strategy": "flattened",
+      "enabled_by_default": false,
+      "overlap_notes": "Paste as a custom mode system prompt."
+    }
+  ]
+}

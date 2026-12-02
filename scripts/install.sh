@@ -1,17 +1,24 @@
 #!/usr/bin/env bash
 #
 # ai-agent-core installer.
-#   --global                         compile + symlink global entry points
+#   --global                         compile + install all enabled global entry points
+#     --only <id1,id2>               install only the given harness ids
+#     --all                          include opt-in harnesses too
+#   --list                           print the harness matrix (id, path, delivery, status)
 #   --project <path>                 inject core rules + memory bank into <path>/.ai/
 #   --memory-bank <mode>             committed|transient|none (default: transient; with --project)
 #   --core-root <path>               canonical install root for references (default: ~/.ai-core)
-#   --update                         git pull --rebase + recompile + refresh symlinks
+#   --update                         git pull --rebase + recompile + refresh global targets
+#
+# The harness matrix (paths, delivery modes, enabled flags) lives in
+# Source/harnesses.json; scripts/harnesses.py reads it for list/install.
 #
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPILE_PY="$REPO_ROOT/scripts/compile.py"
+HARNESSES_PY="$REPO_ROOT/scripts/harnesses.py"
 DIST_DIR="$REPO_ROOT/Distributable"
 # Literal `~` (not $HOME) so generated refs match compile.py's default and
 # stay machine-independent; `make install-global` then never drifts vs `make validate`.
@@ -21,16 +28,25 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/install.sh [OPTIONS]
 
-Options:
-  --global               Compile + symlink global entry points (CLAUDE.md, AGENTS.md)
+Actions (mutually exclusive):
+  --global               Compile + install all enabled global entry points
+  --list                 Print the harness matrix (id, path, delivery, status)
   --project <path>       Inject core rules + memory bank into <path>/.ai/
+  --update               git pull --rebase, recompile, refresh global targets
+
+Modifiers (with --global or --update):
+  --only <id1,id2>       Install only the given harness ids (comma-separated)
+  --all                  Include opt-in harnesses (default: enabled_by_default only)
+
+Other:
   --memory-bank <mode>   committed|transient|none (default: transient; with --project)
   --core-root <path>     Canonical install root for absolute refs (default: ~/.ai-core)
-  --update               git pull --rebase, recompile, refresh global symlinks
   --help, -h             Show this message
 
 Examples:
   ./scripts/install.sh --global
+  ./scripts/install.sh --global --only codex,gemini-cli
+  ./scripts/install.sh --list
   ./scripts/install.sh --project /path/to/my-app --memory-bank transient
   ./scripts/install.sh --update
 EOF
@@ -65,42 +81,13 @@ append_gitignore() {
   done
 }
 
-# Symlink $1 -> $2, backing up any pre-existing non-matching file.
-link_file() {
-  local src="$1" dst="$2"
-  mkdir -p "$(dirname "$dst")"
-  if [ -e "$dst" ] || [ -L "$dst" ]; then
-    if [ "$(readlink "$dst" 2>/dev/null || true)" = "$src" ]; then
-      echo "    ok (already linked): $dst"
-      return 0
-    fi
-    local backup="$dst.bak.$(date +%s)"
-    mv "$dst" "$backup"
-    echo "    backed up existing: $dst -> $backup"
-  fi
-  ln -s "$src" "$dst"
-  echo "    linked: $dst -> $src"
-}
-
-link_global() {
-  echo "==> Linking global entry points"
-  link_file "$DIST_DIR/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
-  link_file "$DIST_DIR/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
-  # DSH loads ~/.dsh/AGENTS.md and ~/.agents/AGENTS.md as ONE user-global candidate
-  # group and deduplicates identical trimmed content, so linking both to the same
-  # file renders once. ~/.agents/ also serves the emerging cross-agent standard.
-  link_file "$DIST_DIR/AGENTS.md" "$HOME/.dsh/AGENTS.md"
-  link_file "$DIST_DIR/AGENTS.md" "$HOME/.agents/AGENTS.md"
-  echo
-  echo "==> Cursor / Windsurf global setup"
-  echo "  Cursor:   Settings → Rules → User Rules → paste the file: $DIST_DIR/.cursorrules"
-  echo "  Windsurf: create ~/.codeium/windsurf/memories/global_rules.md from: $DIST_DIR/.windsurfrules"
-  echo "  These reference $CORE_ROOT/Distributable/_shared/ which exists on this machine."
-}
-
 install_global() {
+  local only="${1:-}" all="${2:-}"
   compile
-  link_global
+  local extra=()
+  [ -n "$only" ] && extra+=(--only "$only")
+  [ -n "$all" ] && extra+=(--all)
+  python3 "$HARNESSES_PY" install-global "${extra[@]}"
 }
 
 install_project() {
@@ -116,10 +103,9 @@ install_project() {
   python3 "$COMPILE_PY" --out "$ai_core" --ref-root ".ai/core"
 
   echo "==> Linking root-level entry points (so tools auto-discover them)"
-  copy_no_clobber "$ai_core/CLAUDE.md" "$path/CLAUDE.md"
-  copy_no_clobber "$ai_core/AGENTS.md" "$path/AGENTS.md"
-  copy_no_clobber "$ai_core/.cursorrules" "$path/.cursorrules"
-  copy_no_clobber "$ai_core/.windsurfrules" "$path/.windsurfrules"
+  while IFS= read -r f; do
+    [ -n "$f" ] && copy_no_clobber "$ai_core/$f" "$path/$f"
+  done < <(python3 "$HARNESSES_PY" root-dist-files)
 
   case "$mode" in
     committed)
@@ -162,6 +148,7 @@ install_project() {
 }
 
 update() {
+  local only="${1:-}" all="${2:-}"
   echo "==> Pulling latest (git pull --rebase)"
   if ! git -C "$REPO_ROOT" remote -v 2>/dev/null | grep -q .; then
     echo "error: no git remote configured — cannot --update" >&2
@@ -173,20 +160,23 @@ update() {
     exit 1
   fi
   git -C "$REPO_ROOT" pull --rebase
-  compile
-  link_global
+  install_global "$only" "$all"
 }
 
 main() {
   local mode="transient"
-  local project="" do_global="" do_update=""
+  local project="" only="" all=""
+  local do_global="" do_update="" do_list=""
 
   while [ $# -gt 0 ]; do
     case "$1" in
       --global) do_global=1; shift ;;
+      --list) do_list=1; shift ;;
       --project) shift; [ $# -ge 1 ] || { usage; exit 1; }; project="$1"; shift ;;
       --memory-bank) shift; [ $# -ge 1 ] || { usage; exit 1; }; mode="$1"; shift ;;
       --core-root) shift; [ $# -ge 1 ] || { usage; exit 1; }; CORE_ROOT="$1"; shift ;;
+      --only) shift; [ $# -ge 1 ] || { usage; exit 1; }; only="$1"; shift ;;
+      --all) all=1; shift ;;
       --update) do_update=1; shift ;;
       --help | -h) usage; exit 0 ;;
       *) usage; exit 1 ;;
@@ -194,11 +184,12 @@ main() {
   done
 
   local actions=0
-  [ -n "$do_update" ] && actions=$((actions+1))
   [ -n "$do_global" ] && actions=$((actions+1))
+  [ -n "$do_update" ] && actions=$((actions+1))
+  [ -n "$do_list" ]   && actions=$((actions+1))
   [ -n "$project" ]   && actions=$((actions+1))
   if [ "$actions" -gt 1 ]; then
-    echo "error: --global, --project, and --update are mutually exclusive" >&2
+    echo "error: --global, --list, --project, and --update are mutually exclusive" >&2
     exit 1
   fi
   if [ "$actions" -eq 0 ]; then
@@ -206,8 +197,9 @@ main() {
     exit 1
   fi
 
-  if [ -n "$do_update" ]; then update; exit 0; fi
-  if [ -n "$do_global" ]; then install_global; exit 0; fi
+  if [ -n "$do_list" ]; then python3 "$HARNESSES_PY" list; exit 0; fi
+  if [ -n "$do_update" ]; then update "$only" "$all"; exit 0; fi
+  if [ -n "$do_global" ]; then install_global "$only" "$all"; exit 0; fi
   install_project "$project" "$mode"
 }
 
