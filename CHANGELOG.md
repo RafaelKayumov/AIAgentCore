@@ -6,6 +6,36 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Claude Code entry point now uses real `@path` imports instead of backticked paths, so
+  the shared core and handoff contract actually load.
+- Model-routing references resolve to the correct installed or project-relative path, and
+  unresolved `{{REF:...}}` placeholders now fail compilation and validation.
+- Removed the duplicated ticket/status contract from rule 04; the handoff schema is the
+  single source of truth.
+- Memory-bank rule now matches the templates: `DECISIONS.md` is an ADR index, parallel
+  workers write `HANDOFF_LOG-<worker|session>.md`, and only `Recent Entries` is append-only.
+- Removed hardcoded `~/.ai-core` and `make compile` paths from self-reflection/evolution
+  guidance.
+- Fixed `.gitignore` appends gluing lines together when the file had no trailing newline.
+- Fixed `--only "a, b"` crashing in the global installer on whitespace.
+- `--project` now rejects `--only`/`--all` instead of silently ignoring them.
+- `--only` and `--all` are now rejected together instead of letting `--all` win.
+- `--global --all` now includes manual harnesses without a global path (Cline and the Roo
+  modes), matching the documented behavior.
+- Validation now requires `_shared/model-routing-guide.md` and checks that thin-reference
+  entry points contain resolved `@.../_shared/` imports.
+- Project injection removes root-level entry-point duplicates from `.ai/core/`, avoiding
+  imports that would resolve against the wrong directory.
+- Partial `--only` compiles no longer fail validation for files they were not asked to
+  produce; `make validate` still requires the full set.
+- Generated headers no longer tell project users to run `make compile` in a directory that
+  has no `Source/` tree.
+
+### Changed
+- Documentation now describes the actual import behavior, project-injection limitations,
+  validation scope, and the real clone URL.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

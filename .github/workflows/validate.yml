@@ -13,5 +13,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile + validate + drift check
+      - name: Compile + validate
         run: make validate

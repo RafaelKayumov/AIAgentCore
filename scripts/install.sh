@@ -77,6 +77,10 @@ copy_no_clobber() {
 append_gitignore() {
   local gi="$1"; shift
   local line
+  # Never glue the first appended line to an existing final line.
+  if [ -s "$gi" ] && [ -n "$(tail -c 1 "$gi")" ]; then
+    printf '\n' >> "$gi"
+  fi
   for line in "$@"; do
     if ! grep -qxF "$line" "$gi" 2>/dev/null; then
       printf '%s\n' "$line" >> "$gi"
@@ -106,9 +110,14 @@ install_project() {
   echo "==> Injecting core rules into $ai_core (project-root-relative refs)"
   python3 "$COMPILE_PY" --out "$ai_core" --ref-root ".ai/core" --all
 
-  echo "==> Linking root-level entry points (so tools auto-discover them)"
+  echo "==> Copying root-level entry points (so tools auto-discover them)"
   while IFS= read -r f; do
-    [ -n "$f" ] && copy_no_clobber "$ai_core/$f" "$path/$f"
+    if [ -n "$f" ]; then
+      copy_no_clobber "$ai_core/$f" "$path/$f"
+      # Keep only the project-root copy: a duplicate inside .ai/core/ would
+      # resolve root-relative imports against its own subdirectory.
+      rm -f "$ai_core/$f"
+    fi
   done < <(python3 "$HARNESSES_PY" root-dist-files)
 
   case "$mode" in
@@ -198,6 +207,14 @@ main() {
   fi
   if [ "$actions" -eq 0 ]; then
     usage
+    exit 1
+  fi
+  if [ -n "$only" ] && [ -n "$all" ]; then
+    echo "error: --only and --all are mutually exclusive" >&2
+    exit 1
+  fi
+  if [ -n "$project" ] && { [ -n "$only" ] || [ -n "$all" ]; }; then
+    echo "error: --only and --all are not supported with --project; project injection compiles all entry points" >&2
     exit 1
   fi
 

@@ -7,8 +7,10 @@ Thanks for helping improve ai-agent-core.
 - **`Source/` is the single source of truth.** Edit files there, never under
   `Distributable/` — that tree is generated and regenerated on every `make compile`.
 - After editing `Source/`, run `make compile` to regenerate `Distributable/`.
-- Run `make validate` before committing. It compiles, verifies no rule body is duplicated,
-  and asserts `Distributable/` is in sync with `Source/`.
+- Run `make validate` before committing. It compiles a fresh tree into a temporary
+  directory and validates the harness schema, headers, rule/handoff deduplication, and
+  unresolved placeholders. It does not compare a committed `Distributable/` (that tree is
+  gitignored).
 
 ## Commit messages
 

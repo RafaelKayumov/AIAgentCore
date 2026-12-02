@@ -108,15 +108,17 @@ def installed_status(harness: dict) -> str:
 
 
 def select(harnesses: list[dict], only: str | None, all_: bool) -> list[dict]:
+    if only and all_:
+        die("--only and --all are mutually exclusive")
     if all_:
-        return [h for h in harnesses if h.get("global_delivery") != "manual" or h.get("global_path")]
+        return list(harnesses)
     if only:
-        wanted = {x.strip() for x in only.split(",") if x.strip()}
+        wanted = [x.strip() for x in only.split(",") if x.strip()]
         by_id = {h.get("id"): h for h in harnesses}
-        missing = wanted - set(by_id)
+        missing = [x for x in wanted if x not in by_id]
         if missing:
-            die(f"unknown harness id(s): {', '.join(sorted(missing))}")
-        return [by_id[i] for i in only.split(",") if i.strip()]
+            die(f"unknown harness id(s): {', '.join(missing)}")
+        return [by_id[i] for i in wanted]
     return [h for h in harnesses if h.get("enabled_by_default")]
 
 

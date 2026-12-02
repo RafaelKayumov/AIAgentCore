@@ -11,7 +11,7 @@
       "global_delivery": "symlink",
       "content_strategy": "thin_reference",
       "enabled_by_default": true,
-      "overlap_notes": "Claude Code follows file references, so the thin adapter suffices."
+      "overlap_notes": "Claude Code expands `@path` imports, so the thin adapter loads the shared core; imported files still consume context."
     },
     {
       "id": "opencode",
@@ -23,7 +23,7 @@
       "global_delivery": "symlink",
       "content_strategy": "flattened",
       "enabled_by_default": true,
-      "overlap_notes": "May fall back to ~/.claude/CLAUDE.md; CLAUDE.md stays thin so the overlap is a one-line pointer, not the full body."
+      "overlap_notes": "May fall back to ~/.claude/CLAUDE.md; CLAUDE.md stays a thin import, not a full copy of the body."
     },
     {
       "id": "deepseek-dsh",

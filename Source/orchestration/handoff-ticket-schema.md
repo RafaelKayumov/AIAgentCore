@@ -1,6 +1,6 @@
 # Atomic Task Ticket — Handoff Contract
 
-A strict, machine-parseable contract for delegating exactly one unit of work from an **Architect** (reasoning model) to a **Worker** (fast model).
+A strict, structured contract for delegating exactly one unit of work from an **Architect** (reasoning model) to a **Worker** (fast model).
 
 ## Rules
 - MUST contain every field below; empty fields are NOT allowed (use `N/A` if genuinely absent).

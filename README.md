@@ -12,12 +12,13 @@ domain-specific presets (such as `ios-project-preset`).
   exactly once under `Source/`. The consumable product is generated on demand into a local
   `Distributable/` — never hand-edited, never committed.
 - **Reference, don't duplicate.** Tool entry points are thin adapters that reference one
-  shared rule body, instead of embedding copies. Harnesses that don't follow references get
-  a *flattened* (generated, self-contained) copy instead. A `make validate` gate enforces
-  the invariant per content strategy.
-- **Universal model compatibility.** Compiled prompts use clean Markdown + semantic XML
-  wrappers so they parse reliably across Claude, GPT, DeepSeek, Qwen, Kimi, and
-  open-weight models.
+  shared rule body with the `@path` import syntax Claude Code expands. Harnesses that don't
+  follow imports get a *flattened* (generated, self-contained) copy instead. Imports still
+  load the referenced file into the model's context, so this saves disk duplication, not
+  tokens. A `make validate` gate enforces the invariant per content strategy.
+- **Portable plain Markdown.** Canonical rule bodies use standard Markdown with semantic XML
+  wrappers and no vendor-specific syntax. Compliance is model-dependent; the rules are
+  context, not enforced configuration.
 - **Token efficiency.** RFC-2119 directives (`MUST`, `MUST NOT`, `SHOULD`) with
   `✅ DO / ❌ DON'T` examples. Zero conversational filler.
 - **Architect / Worker split.** A reasoning model plans and emits Atomic Task Tickets; a
@@ -27,9 +28,11 @@ domain-specific presets (such as `ios-project-preset`).
 
 ## Repository layout — Source vs Distributable
 
-- **`Source/`** is the source of truth we *maintain* — and the only thing committed to git.
+- **`Source/`** is the source of truth we *maintain* — and the only committed instruction
+  content.
 - **`Distributable/`** is the generated *product* built on demand on your machine. It is
-  gitignored, regenerated on every `--global` / `--project`, and never edited or committed.
+  gitignored, regenerated on every `--global` compile, and never edited or committed.
+  `--project` builds the same tree directly inside `<project>/.ai/core/`.
 
 ```text
 ai-agent-core/
@@ -41,7 +44,7 @@ ai-agent-core/
 │   ├── harnesses.py              # reads harnesses.json for list / install
 │   ├── validate.py               # schema + dedup + header integrity checks
 │   └── install.sh                # --global | --list | --project | --update
-└── Source/                       # SOURCE OF TRUTH — the only thing committed
+└── Source/                       # SOURCE OF TRUTH — the committed instruction content
     ├── harnesses.json            # harness matrix: paths, delivery, content strategy
     ├── rules/                    # 00..05 universal rules
     ├── fragments/precedence.md   # precedence block (single source)
@@ -67,8 +70,9 @@ Every supported harness — its global path, project path, delivery mode, and co
 strategy — is declared in `Source/harnesses.json`, the single source of truth consumed by
 `compile.py`, `scripts/harnesses.py`, and `validate.py`. Two content strategies exist:
 
-- **`thin_reference`** — the entry point points at `_shared/universal-core.md` (one copy,
-  no duplication). Used where the harness follows file references (Claude Code).
+- **`thin_reference`** — the entry point imports `_shared/universal-core.md` with the
+  harness's reference syntax (Claude Code `@path`); one canonical copy on disk, but the
+  imported file still counts toward context.
 - **`flattened`** — the entry point embeds the shared bodies inline, for harnesses that
   treat references as literal text (DSH, Codex, OpenCode, Cursor, …). These are *generated*
   copies of the same canonical body; `validate.py` asserts they embed each rule exactly once
@@ -78,14 +82,18 @@ strategy — is declared in `Source/harnesses.json`, the single source of truth 
 |---|---|
 | `--global` | compile, then for every `enabled_by_default` harness: **symlink** / **copy** its entry point to `global_path`, or print a **manual** paste note. |
 | `--global --only id1,id2` | install only the named harnesses. |
-| `--global --all` | include opt-in harnesses (Cursor/Windsurf/Cline/Roo modes are manual). |
+| `--global --all` | include opt-in harnesses (Cline and the Roo modes; Cursor/Windsurf are manual but enabled by default). |
 | `--list` | print the harness matrix (id, global path, delivery, strategy, installed status). |
-| `--project <path>` | inject compiled adapters + `_shared/` into `<path>/.ai/core/` and copy root-level entry points to the project root. |
+| `--project <path>` | **Experimental:** compile the shared core into `<path>/.ai/core/`, copy root-level entry points to the project root, and remove those root-level duplicates from `.ai/core/` (their relative imports would otherwise resolve against the subdirectory). Compiles every entry point, rejects `--only`/`--all`, and does not merge into existing root files. |
 
-`Distributable/` is gitignored and rebuilt on demand: `--global` (and `--project`) generate
-only the entry points for the harnesses being installed — `enabled_by_default` by default,
-or the ones named by `--only` / `--all`. Flattened duplication therefore scales with what
-you actually install, and never enters git history.
+`Distributable/` is gitignored and rebuilt on demand. `--global` generates only the entry
+points for the harnesses being installed — `enabled_by_default` by default, or the ones
+named by `--only` / `--all`. `--project` currently compiles every entry point. Flattened
+duplication therefore scales with what you actually install, and never enters git history.
+
+If you install globally **and** inject into the same project, Claude Code loads both the
+global and project entry points, so the core appears twice in context. Prefer one
+distribution model per project.
 
 DeepSeek Harness reads `~/.dsh/AGENTS.md` and `~/.agents/AGENTS.md` as one user-global
 group and deduplicates identical content, so both are linked to the same file without
@@ -101,7 +109,7 @@ double-loading; `~/.agents/` also serves the emerging cross-agent global standar
 ## Setup at `~/.ai-core`
 
 ```bash
-git clone <your-remote> ~/.ai-core
+git clone https://github.com/RafaelKayumov/AIAgentCore.git ~/.ai-core
 cd ~/.ai-core
 ./scripts/install.sh --list       # see the harness matrix
 ./scripts/install.sh --global     # compile + install enabled harnesses
@@ -130,8 +138,9 @@ Content model:
   (`decisions/NNNN-slug.md`). Per-file ADRs are append-only and keep parallel work from
   conflicting.
 - `ACTIVE_PLAN.md` (gitignored) — sole writer is the Architect.
-- `HANDOFF_LOG.md` (gitignored) — append-only; parallel workers write
-  `HANDOFF_LOG-<worker|session>.md`, and the Architect aggregates.
+- `HANDOFF_LOG.md` (gitignored) — `Recent Entries` is append-only; the header is updated
+  in place. Parallel workers write `HANDOFF_LOG-<worker|session>.md`, and the Architect
+  aggregates.
 
 ## Orchestration
 
@@ -160,7 +169,8 @@ make clean                   # delete the local Distributable/
 
 ## Design principles
 
-1. **Zero placeholders** — every script, rule, template, and workflow is complete and executable.
+1. **No unimplemented TODOs** — every script, rule, template, and workflow is complete.
+   Templates use explicit `<...>` slots where project-specific input is required.
 2. **Deterministic build** — `compile.py` is stdlib-only, reproducible, and contains no rule prose.
 3. **No hand duplication** — rules are authored once under `Source/`; every generated copy
    is derived on demand (and `Distributable/` is never committed), enforced per content

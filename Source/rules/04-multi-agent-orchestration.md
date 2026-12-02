@@ -7,20 +7,11 @@
 - Tier-2 **Worker** (Fast/Cheap Model):
   - Executes exactly one ticket at a time; does NOT alter architecture.
   - Runs verification and emits a compact status block.
-- MUST consult `_shared/model-routing-guide.md` (shipped with this core) for concrete provider/model pairings.
+- MUST consult the model-routing guide at `{{REF:model-routing-guide}}` for concrete provider/model pairings.
 
 ## Ticket Contract
-- Each ticket MUST include: `Task ID`, `Target Files`, `Exact Signatures/Interfaces`, `Constraints`, `Verification Command`, `Acceptance Criteria`.
+- MUST use the Atomic Task Ticket and Worker Status Block contract included in this core.
 - Worker MUST NOT modify files outside the ticket's `Target Files` list.
-
-## Worker Status Block
-The Worker MUST end its output with:
-```
-STATUS: DONE | BLOCKED
-FILES_CHANGED: <paths>
-VERIFICATION_RESULT: <real command output / result>
-BLOCKER_REASON: <only when BLOCKED>
-```
 
 ## Supported Modes
 - MUST support automated tools: Claude Code subagents, Roo Code Boomerang tasks, Aider `--architect`.

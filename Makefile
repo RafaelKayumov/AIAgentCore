@@ -28,7 +28,7 @@ validate: ## Compile all harnesses to a temp dir + schema/dedup/header checks
 	python3 -m py_compile scripts/compile.py scripts/validate.py scripts/harnesses.py
 	@tmp=$$(mktemp -d); \
 	python3 scripts/compile.py --all --out "$$tmp" && \
-	python3 scripts/validate.py --dist "$$tmp"; \
+	python3 scripts/validate.py --dist "$$tmp" --require-all; \
 	rc=$$?; rm -rf "$$tmp"; exit $$rc
 
 clean: ## Delete the local generated Distributable/

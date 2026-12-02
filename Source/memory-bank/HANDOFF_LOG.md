@@ -1,6 +1,7 @@
 # HANDOFF_LOG.md
 
-> Gitignored. Append-only.
+> Gitignored. The header (Last Update, Current State, Next Steps) is updated in place;
+> `Recent Entries` is append-only.
 > **Parallel-work convention:** each Worker/session writes its own log at
 > `HANDOFF_LOG-<worker|session>.md`; the Architect aggregates the relevant entries into this
 > canonical `HANDOFF_LOG.md`. Never let two concurrent workers write this same file.
