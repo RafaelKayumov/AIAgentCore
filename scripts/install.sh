@@ -13,7 +13,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMPILE_PY="$REPO_ROOT/scripts/compile.py"
 DIST_DIR="$REPO_ROOT/Distributable"
-CORE_ROOT="${AI_CORE_ROOT:-$HOME/.ai-core}"
+# Literal `~` (not $HOME) so generated refs match compile.py's default and
+# stay machine-independent; `make install-global` then never drifts vs `make validate`.
+CORE_ROOT="${AI_CORE_ROOT:-~/.ai-core}"
 
 usage() {
   cat <<'EOF'
