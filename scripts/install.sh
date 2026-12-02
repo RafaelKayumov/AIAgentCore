@@ -53,6 +53,18 @@ copy_no_clobber() {
   echo "    created: $dst"
 }
 
+# Append each line to a .gitignore unless it is already present (idempotent).
+append_gitignore() {
+  local gi="$1"; shift
+  local line
+  for line in "$@"; do
+    if ! grep -qxF "$line" "$gi" 2>/dev/null; then
+      printf '%s\n' "$line" >> "$gi"
+      echo "    gitignored: $line"
+    fi
+  done
+}
+
 # Symlink $1 -> $2, backing up any pre-existing non-matching file.
 link_file() {
   local src="$1" dst="$2"
@@ -117,18 +129,22 @@ install_project() {
       echo "    $ai_state/PROJECT_CONTEXT.md"
       echo "    $ai_state/DECISIONS.md"
       echo "    $ai_state/decisions/"
-      echo "==> Gitignore (transient only):"
-      echo "    .ai/state/ACTIVE_PLAN.md"
-      echo "    .ai/state/HANDOFF_LOG.md"
+      echo "==> Gitignore (transient state)"
+      append_gitignore "$path/.gitignore" \
+        ".ai/state/ACTIVE_PLAN.md" \
+        ".ai/state/HANDOFF_LOG.md" \
+        ".ai/state/HANDOFF_LOG-*.md"
       ;;
     transient)
       echo "==> Initializing memory bank (transient only)"
       copy_no_clobber "$REPO_ROOT/Source/memory-bank/ACTIVE_PLAN.md" "$ai_state/ACTIVE_PLAN.md"
       copy_no_clobber "$REPO_ROOT/Source/memory-bank/HANDOFF_LOG.md" "$ai_state/HANDOFF_LOG.md"
       echo
-      echo "==> Gitignore (transient):"
-      echo "    .ai/state/ACTIVE_PLAN.md"
-      echo "    .ai/state/HANDOFF_LOG.md"
+      echo "==> Gitignore (transient state)"
+      append_gitignore "$path/.gitignore" \
+        ".ai/state/ACTIVE_PLAN.md" \
+        ".ai/state/HANDOFF_LOG.md" \
+        ".ai/state/HANDOFF_LOG-*.md"
       ;;
     none)
       echo "==> Skipping memory bank (--memory-bank none)"
