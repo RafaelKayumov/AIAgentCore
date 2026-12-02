@@ -86,6 +86,11 @@ link_global() {
   echo "==> Linking global entry points"
   link_file "$DIST_DIR/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
   link_file "$DIST_DIR/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
+  # DSH loads ~/.dsh/AGENTS.md and ~/.agents/AGENTS.md as ONE user-global candidate
+  # group and deduplicates identical trimmed content, so linking both to the same
+  # file renders once. ~/.agents/ also serves the emerging cross-agent standard.
+  link_file "$DIST_DIR/AGENTS.md" "$HOME/.dsh/AGENTS.md"
+  link_file "$DIST_DIR/AGENTS.md" "$HOME/.agents/AGENTS.md"
   echo
   echo "==> Cursor / Windsurf global setup"
   echo "  Cursor:   Settings → Rules → User Rules → paste the file: $DIST_DIR/.cursorrules"

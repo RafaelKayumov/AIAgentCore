@@ -73,11 +73,15 @@ ai-agent-core/
 
 | Mode | Mechanism | References |
 |---|---|---|
-| `--global` | symlink `Distributable/CLAUDE.md → ~/.claude/CLAUDE.md`, `AGENTS.md → ~/.config/opencode/AGENTS.md` | **Absolute** `~/.ai-core/Distributable/_shared/…`, so symlinks resolve. Single source on the machine, always fresh on `--update`. |
+| `--global` | symlink `CLAUDE.md → ~/.claude/CLAUDE.md`; `AGENTS.md → ~/.config/opencode/AGENTS.md`, `~/.dsh/AGENTS.md`, `~/.agents/AGENTS.md` | **Absolute** `~/.ai-core/Distributable/_shared/…`, so symlinks resolve. Single source on the machine, always fresh on `--update`. |
 | `--project <path>` | inject thin adapters + `_shared/` into `<path>/.ai/core/`, plus root-level entry points (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`) so each tool auto-discovers them | **Relative** `_shared/…`, so the project is self-contained (no `~/.ai-core` required on a teammate's machine). |
 
 For Cursor/Windsurf global settings (pasted into a settings panel), the thin files reference
 `~/.ai-core/Distributable/_shared/…`, which exists on disk, so the agent can read them.
+
+DeepSeek Harness reads `~/.dsh/AGENTS.md` and `~/.agents/AGENTS.md` as one user-global
+group and deduplicates identical content, so both are linked to the same file without
+double-loading; `~/.agents/` also serves the emerging cross-agent global standard.
 
 ## Requirements
 
