@@ -58,7 +58,8 @@ ai-agent-core/
 └── Distributable/                 # PRODUCT — generated, DO NOT EDIT
     ├── _shared/
     │   ├── universal-core.md      # the one canonical rule body (precedence + all rules)
-    │   └── handoff-contract.md    # the one canonical ticket/status contract
+    │   ├── handoff-contract.md    # the one canonical ticket/status contract
+    │   └── model-routing-guide.md # Architect/Worker routing reference
     ├── AGENTS.md                  # thin adapter -> references _shared/
     ├── CLAUDE.md                  # thin adapter -> references _shared/ + Task routing
     ├── .cursorrules
@@ -73,10 +74,17 @@ ai-agent-core/
 | Mode | Mechanism | References |
 |---|---|---|
 | `--global` | symlink `Distributable/CLAUDE.md → ~/.claude/CLAUDE.md`, `AGENTS.md → ~/.config/opencode/AGENTS.md` | **Absolute** `~/.ai-core/Distributable/_shared/…`, so symlinks resolve. Single source on the machine, always fresh on `--update`. |
-| `--project <path>` | inject thin adapters + `_shared/` into `<path>/.ai/core/` | **Relative** `_shared/…`, so the project is self-contained (no `~/.ai-core` required on a teammate's machine). |
+| `--project <path>` | inject thin adapters + `_shared/` into `<path>/.ai/core/`, plus root-level entry points (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`) so each tool auto-discovers them | **Relative** `_shared/…`, so the project is self-contained (no `~/.ai-core` required on a teammate's machine). |
 
 For Cursor/Windsurf global settings (pasted into a settings panel), the thin files reference
 `~/.ai-core/Distributable/_shared/…`, which exists on disk, so the agent can read them.
+
+## Requirements
+
+- **Python 3.7+** (standard library only — no third-party packages). Used by `compile.py` and
+  `validate.py`.
+- `make` and `bash` for the `Makefile` / `install.sh` conveniences (the Python scripts run
+  standalone).
 
 ## Setup at `~/.ai-core`
 
@@ -95,6 +103,9 @@ Injected per project, controlled by `--memory-bank`:
 - **`committed`**: also `PROJECT_CONTEXT.md` + `DECISIONS.md` (index) + `ADR-TEMPLATE.md` +
   a `decisions/` directory (committed).
 - **`none`**: skip the memory bank entirely.
+
+`install.sh --project` writes the transient-state `.gitignore` entries
+(`.ai/state/ACTIVE_PLAN.md`, `.ai/state/HANDOFF_LOG*.md`) automatically and idempotently.
 
 Content model:
 
@@ -137,3 +148,7 @@ make clean                   # delete Distributable/
 2. **Deterministic build** — `compile.py` is stdlib-only, reproducible, and contains no rule prose.
 3. **No duplication** — one authored copy, one generated copy, enforced by `validate.py`.
 4. **Never fabricate** — `UNKNOWN` over guesswork, `[ASSUMPTION]` over silent assumption.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
