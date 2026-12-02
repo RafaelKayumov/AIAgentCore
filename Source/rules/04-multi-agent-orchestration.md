@@ -1,12 +1,13 @@
 # Multi-Agent Orchestration
 
 ## Role Separation
-- Tier-1 **Architect** (Reasoning Model — DeepSeek-R1/Pro, Claude Opus/Sonnet, o3, Qwen-QwQ):
+- Tier-1 **Architect** (Reasoning Model):
   - Reads broad context, makes design decisions, maintains `ACTIVE_PLAN.md`.
   - Emits self-contained **Atomic Task Tickets**; NEVER writes boilerplate.
-- Tier-2 **Worker** (Fast/Cheap Model — DeepSeek-Chat/Flash, Claude Haiku, Qwen-Coder, Kimi):
+- Tier-2 **Worker** (Fast/Cheap Model):
   - Executes exactly one ticket at a time; does NOT alter architecture.
   - Runs verification and emits a compact status block.
+- MUST consult `orchestration/model-routing-guide.md` for concrete provider/model pairings.
 
 ## Ticket Contract
 - Each ticket MUST include: `Task ID`, `Target Files`, `Exact Signatures/Interfaces`, `Constraints`, `Verification Command`, `Acceptance Criteria`.

@@ -1,6 +1,9 @@
 # HANDOFF_LOG.md
 
-> Gitignored. Written by Workers and by the Architect before session reset/compaction. Keep it compact and append-only.
+> Gitignored. Append-only.
+> **Parallel-work convention:** each Worker/session writes its own log at
+> `HANDOFF_LOG-<worker|session>.md`; the Architect aggregates the relevant entries into this
+> canonical `HANDOFF_LOG.md`. Never let two concurrent workers write this same file.
 
 ## Last Update
 - **Timestamp:** <YYYY-MM-DD HH:MM TZ>

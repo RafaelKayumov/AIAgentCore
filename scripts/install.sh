@@ -1,54 +1,54 @@
 #!/usr/bin/env bash
 #
 # ai-agent-core installer.
-#   --global           compile + symlink global entry points
-#   --project <path>   inject core-rules + memory-bank templates into <path>/.ai/
-#   --update           git pull --rebase + recompile + refresh global symlinks
+#   --global                         compile + symlink global entry points
+#   --project <path>                 inject core rules + memory bank into <path>/.ai/
+#   --memory-bank <mode>             committed|transient|none (default: transient; with --project)
+#   --core-root <path>               canonical install root for references (default: ~/.ai-core)
+#   --update                         git pull --rebase + recompile + refresh symlinks
 #
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-COMPILE_PY="$REPO_ROOT/scripts/compile_rules.py"
-TARGETS_DIR="$REPO_ROOT/agent-targets"
+COMPILE_PY="$REPO_ROOT/scripts/compile.py"
+DIST_DIR="$REPO_ROOT/Distributable"
+CORE_ROOT="${AI_CORE_ROOT:-$HOME/.ai-core}"
 
 usage() {
   cat <<'EOF'
 Usage: ./scripts/install.sh [OPTIONS]
 
 Options:
-  --global             Compile + symlink global entry points (CLAUDE.md, AGENTS.md)
-  --project <path>     Inject core-rules/ and memory-bank-templates/ into <path>/.ai/
-                       and initialize <path>/.ai/state/ (no overwrite of existing files)
-  --update             git pull --rebase, recompile, refresh global symlinks
-  --help, -h           Show this message
+  --global               Compile + symlink global entry points (CLAUDE.md, AGENTS.md)
+  --project <path>       Inject core rules + memory bank into <path>/.ai/
+  --memory-bank <mode>   committed|transient|none (default: transient; with --project)
+  --core-root <path>     Canonical install root for absolute refs (default: ~/.ai-core)
+  --update               git pull --rebase, recompile, refresh global symlinks
+  --help, -h             Show this message
 
 Examples:
   ./scripts/install.sh --global
-  ./scripts/install.sh --project /path/to/my-app
+  ./scripts/install.sh --project /path/to/my-app --memory-bank transient
   ./scripts/install.sh --update
 EOF
 }
 
 compile() {
-  echo "==> Compiling agent-targets/ from core-rules/"
-  python3 "$COMPILE_PY"
+  echo "==> Compiling Distributable/ from Source/"
+  python3 "$COMPILE_PY" --ref-root "$CORE_ROOT/Distributable"
 }
 
-# Copy all files under $1 into $2, never overwriting an existing destination file.
-copy_dir_no_clobber() {
+# Copy $1 -> $2 without overwriting an existing file.
+copy_no_clobber() {
   local src="$1" dst="$2"
-  mkdir -p "$dst"
-  local file rel dest
-  while IFS= read -r -d '' file; do
-    rel="${file#"$src"/}"
-    dest="$dst/$rel"
-    if [ -e "$dest" ]; then
-      continue
-    fi
-    mkdir -p "$(dirname "$dest")"
-    cp "$file" "$dest"
-  done < <(find "$src" -type f -print0)
+  if [ -e "$dst" ]; then
+    echo "    kept:    $dst"
+    return 0
+  fi
+  mkdir -p "$(dirname "$dst")"
+  cp "$src" "$dst"
+  echo "    created: $dst"
 }
 
 # Symlink $1 -> $2, backing up any pre-existing non-matching file.
@@ -70,14 +70,13 @@ link_file() {
 
 link_global() {
   echo "==> Linking global entry points"
-  link_file "$TARGETS_DIR/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
-  link_file "$TARGETS_DIR/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
+  link_file "$DIST_DIR/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
+  link_file "$DIST_DIR/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
   echo
-  echo "==> Cursor / Windsurf global setup (copy-paste):"
-  echo "  Cursor:  Settings → Rules → User Rules → paste contents of:"
-  echo "           $TARGETS_DIR/.cursorrules"
-  echo "  Windsurf: create ~/.codeium/windsurf/memories/global_rules.md from:"
-  echo "           $TARGETS_DIR/.windsurfrules"
+  echo "==> Cursor / Windsurf global setup"
+  echo "  Cursor:   Settings → Rules → User Rules → paste the file: $DIST_DIR/.cursorrules"
+  echo "  Windsurf: create ~/.codeium/windsurf/memories/global_rules.md from: $DIST_DIR/.windsurfrules"
+  echo "  These reference $CORE_ROOT/Distributable/_shared/ which exists on this machine."
 }
 
 install_global() {
@@ -86,30 +85,51 @@ install_global() {
 }
 
 install_project() {
-  local path="$1"
+  local path="$1" mode="$2"
   if [ ! -d "$path" ]; then
     echo "error: project path not found: $path" >&2
     exit 1
   fi
   local ai_core="$path/.ai/core"
   local ai_state="$path/.ai/state"
-  echo "==> Injecting core rules into $ai_core"
-  copy_dir_no_clobber "$REPO_ROOT/core-rules" "$ai_core/core-rules"
-  copy_dir_no_clobber "$REPO_ROOT/orchestration/memory-bank-templates" "$ai_core/memory-bank-templates"
-  echo "==> Initializing memory bank at $ai_state (no overwrite)"
-  local f
-  for f in PROJECT_CONTEXT.md DECISIONS.md ACTIVE_PLAN.md HANDOFF_LOG.md; do
-    if [ ! -e "$ai_state/$f" ]; then
-      cp "$REPO_ROOT/orchestration/memory-bank-templates/$f" "$ai_state/$f"
-      echo "    created: $ai_state/$f"
-    else
-      echo "    kept:    $ai_state/$f"
-    fi
-  done
-  echo
-  echo "==> Done. Add these lines to the project's .gitignore:"
-  echo "    .ai/state/ACTIVE_PLAN.md"
-  echo "    .ai/state/HANDOFF_LOG.md"
+
+  echo "==> Injecting core rules into $ai_core (project-root-relative refs)"
+  python3 "$COMPILE_PY" --out "$ai_core" --ref-root ".ai/core"
+
+  case "$mode" in
+    committed)
+      echo "==> Initializing memory bank (committed + transient)"
+      copy_no_clobber "$REPO_ROOT/Source/memory-bank/PROJECT_CONTEXT.md" "$ai_state/PROJECT_CONTEXT.md"
+      copy_no_clobber "$REPO_ROOT/Source/memory-bank/DECISIONS.md" "$ai_state/DECISIONS.md"
+      copy_no_clobber "$REPO_ROOT/Source/memory-bank/ADR-TEMPLATE.md" "$ai_state/decisions/ADR-TEMPLATE.md"
+      copy_no_clobber "$REPO_ROOT/Source/memory-bank/ACTIVE_PLAN.md" "$ai_state/ACTIVE_PLAN.md"
+      copy_no_clobber "$REPO_ROOT/Source/memory-bank/HANDOFF_LOG.md" "$ai_state/HANDOFF_LOG.md"
+      echo
+      echo "==> Commit these (add to Git):"
+      echo "    $ai_state/PROJECT_CONTEXT.md"
+      echo "    $ai_state/DECISIONS.md"
+      echo "    $ai_state/decisions/"
+      echo "==> Gitignore (transient only):"
+      echo "    .ai/state/ACTIVE_PLAN.md"
+      echo "    .ai/state/HANDOFF_LOG.md"
+      ;;
+    transient)
+      echo "==> Initializing memory bank (transient only)"
+      copy_no_clobber "$REPO_ROOT/Source/memory-bank/ACTIVE_PLAN.md" "$ai_state/ACTIVE_PLAN.md"
+      copy_no_clobber "$REPO_ROOT/Source/memory-bank/HANDOFF_LOG.md" "$ai_state/HANDOFF_LOG.md"
+      echo
+      echo "==> Gitignore (transient):"
+      echo "    .ai/state/ACTIVE_PLAN.md"
+      echo "    .ai/state/HANDOFF_LOG.md"
+      ;;
+    none)
+      echo "==> Skipping memory bank (--memory-bank none)"
+      ;;
+    *)
+      echo "error: invalid --memory-bank mode: $mode (expected committed|transient|none)" >&2
+      exit 1
+      ;;
+  esac
 }
 
 update() {
@@ -120,33 +140,26 @@ update() {
 }
 
 main() {
-  if [ $# -eq 0 ]; then
-    usage
-    exit 1
-  fi
-  case "${1:-}" in
-    --global)
-      install_global
-      ;;
-    --project)
-      shift
-      if [ $# -lt 1 ]; then
-        usage
-        exit 1
-      fi
-      install_project "$1"
-      ;;
-    --update)
-      update
-      ;;
-    --help | -h)
-      usage
-      ;;
-    *)
-      usage
-      exit 1
-      ;;
-  esac
+  local mode="transient"
+  local project="" do_global="" do_update=""
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --global) do_global=1; shift ;;
+      --project) shift; [ $# -ge 1 ] || { usage; exit 1; }; project="$1"; shift ;;
+      --memory-bank) shift; [ $# -ge 1 ] || { usage; exit 1; }; mode="$1"; shift ;;
+      --core-root) shift; [ $# -ge 1 ] || { usage; exit 1; }; CORE_ROOT="$1"; shift ;;
+      --update) do_update=1; shift ;;
+      --help | -h) usage; exit 0 ;;
+      *) usage; exit 1 ;;
+    esac
+  done
+
+  if [ -n "$do_update" ]; then update; exit 0; fi
+  if [ -n "$do_global" ]; then install_global; exit 0; fi
+  if [ -n "$project" ]; then install_project "$project" "$mode"; exit 0; fi
+  usage
+  exit 1
 }
 
 main "$@"

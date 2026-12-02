@@ -1,0 +1,1 @@
+These universal behavioral rules apply to every task. When project- or domain-specific rules are present (e.g. `.ai/ios/`, `.ai/core/`, or a project-level `AGENTS.md`), those specific rules take precedence wherever they conflict. Nothing here overrides an explicit instruction from the user.

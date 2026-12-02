@@ -2,119 +2,138 @@
 
 A universal, language-agnostic **AI agent core & orchestration preset**: behavioral
 rules, cognitive guardrails, context-management protocols, a persistent memory bank,
-self-reflection rules, and multi-agent orchestration workflows. It is designed to live
-at `~/.ai-core` and be installed globally, or injected into any project alongside
+self-reflection rules, and multi-agent orchestration workflows. Designed to live at
+`~/.ai-core` and be installed globally, or injected into any project alongside
 domain-specific presets (such as `ios-project-preset`).
 
 ## Philosophy
 
-- **Single Source of Truth (SSOT).** All behavioral and orchestration rules live in
-  `core-rules/` as modular Markdown. Platform entry points (`AGENTS.md`, `CLAUDE.md`,
-  `.cursorrules`, `.windsurfrules`, `roo-cline/*.md`) are deterministically compiled
-  from `core-rules/` — never hand-edited.
+- **Single Source of Truth (SSOT).** Every rule, contract, and template is authored
+  exactly once under `Source/`. The consumable product under `Distributable/` is fully
+  generated — never hand-edited, never duplicated by hand.
+- **Reference, don't duplicate.** Tool entry points are thin adapters that reference one
+  shared rule body, instead of embedding copies. A `make validate` gate asserts the shared
+  body appears exactly once.
 - **Universal model compatibility.** Compiled prompts use clean Markdown + semantic XML
   wrappers so they parse reliably across Claude, GPT, DeepSeek, Qwen, Kimi, and
   open-weight models.
 - **Token efficiency.** RFC-2119 directives (`MUST`, `MUST NOT`, `SHOULD`) with
   `✅ DO / ❌ DON'T` examples. Zero conversational filler.
 - **Architect / Worker split.** A reasoning model plans and emits Atomic Task Tickets; a
-  fast/cheap model executes them. (Aider architect/editor, Roo Code boomerang, Claude
-  Code subagents.)
-- **Human-in-the-loop evolution.** Friction events produce `[SELF-REFLECTION]` blocks
-  that propose rule patches — never auto-applied or committed without approval.
+  fast/cheap model executes them.
+- **Human-in-the-loop evolution.** Friction events produce `[SELF-REFLECTION]` blocks that
+  propose rule patches — never auto-applied or committed without approval.
 
-## Repository Layout
+## Repository layout — Source vs Distributable
+
+- **`Source/`** is the source of truth we *maintain* when evolving this preset.
+- **`Distributable/`** is the generated *product* designed to be injected and used by
+  agents. Regenerate it; never edit it.
 
 ```text
 ai-agent-core/
 ├── README.md
 ├── Makefile
+├── .gitignore
+├── .gitattributes                 # Distributable/** linguist-generated=true
 ├── scripts/
-│   ├── compile_rules.py        # stdlib compiler: core-rules/ -> agent-targets/
-│   └── install.sh              # --global | --project <path> | --update
-├── core-rules/                 # SSOT — universal cognitive & behavioral rules
-├── orchestration/
-│   ├── model-routing-guide.md
-│   ├── handoff-ticket-schema.md
-│   └── memory-bank-templates/  # PROJECT_CONTEXT, DECISIONS, ACTIVE_PLAN, HANDOFF_LOG
-├── workflows/                  # task-decomposition, root-cause-debugging, evolve-rules, pre-flight audit
-└── agent-targets/              # compiled, ready-to-use entry points (auto-generated)
+│   ├── compile.py                 # Source/ -> Distributable/ (stdlib, deterministic)
+│   ├── validate.py                # dedup + header integrity checks
+│   └── install.sh                 # --global | --project <path> | --update
+├── Source/                        # SOURCE OF TRUTH — hand-maintained
+│   ├── rules/                     # 00..05 universal rules
+│   ├── fragments/precedence.md    # precedence block (single source)
+│   ├── orchestration/
+│   │   ├── model-routing-guide.md
+│   │   └── handoff-ticket-schema.md   # single source of the ticket/status contract
+│   ├── memory-bank/               # PROJECT_CONTEXT, DECISIONS (index), ADR-TEMPLATE, ACTIVE_PLAN, HANDOFF_LOG
+│   ├── workflows/                 # task-decomposition, root-cause-debugging, evolve-rules, pre-flight audit
+│   └── adapters/                  # thin tool deltas (the ONLY tool-specific content)
+│       ├── agents.part            # -> Distributable/AGENTS.md
+│       ├── claude.part            # -> Distributable/CLAUDE.md
+│       ├── cursor.part            # -> Distributable/.cursorrules
+│       ├── windsurf.part          # -> Distributable/.windsurfrules
+│       ├── architect-mode.part    # -> Distributable/roo-cline/architect-mode.md
+│       └── code-worker-mode.part  # -> Distributable/roo-cline/code-worker-mode.md
+└── Distributable/                 # PRODUCT — generated, DO NOT EDIT
+    ├── _shared/
+    │   ├── universal-core.md      # the one canonical rule body (precedence + all rules)
+    │   └── handoff-contract.md    # the one canonical ticket/status contract
+    ├── AGENTS.md                  # thin adapter -> references _shared/
+    ├── CLAUDE.md                  # thin adapter -> references _shared/ + Task routing
+    ├── .cursorrules
+    ├── .windsurfrules
+    └── roo-cline/
+        ├── architect-mode.md
+        └── code-worker-mode.md
 ```
+
+## How the product is consumed (reference vs. injection)
+
+| Mode | Mechanism | References |
+|---|---|---|
+| `--global` | symlink `Distributable/CLAUDE.md → ~/.claude/CLAUDE.md`, `AGENTS.md → ~/.config/opencode/AGENTS.md` | **Absolute** `~/.ai-core/Distributable/_shared/…`, so symlinks resolve. Single source on the machine, always fresh on `--update`. |
+| `--project <path>` | inject thin adapters + `_shared/` into `<path>/.ai/core/` | **Relative** `_shared/…`, so the project is self-contained (no `~/.ai-core` required on a teammate's machine). |
+
+For Cursor/Windsurf global settings (pasted into a settings panel), the thin files reference
+`~/.ai-core/Distributable/_shared/…`, which exists on disk, so the agent can read them.
 
 ## Setup at `~/.ai-core`
 
 ```bash
 git clone <your-remote> ~/.ai-core
 cd ~/.ai-core
-make compile                 # populate agent-targets/
+make compile                      # populate Distributable/
 ./scripts/install.sh --global
 ```
 
-`--global` symlinks `agent-targets/CLAUDE.md → ~/.claude/CLAUDE.md` and
-`agent-targets/AGENTS.md → ~/.config/opencode/AGENTS.md`, then prints copy-paste
-instructions for Cursor and Windsurf global rules.
+## Memory bank (`.ai/state/`)
 
-## Global vs. Per-Project Usage
+Injected per project, controlled by `--memory-bank`:
 
-| Mode | Command | Effect |
-|---|---|---|
-| Global | `./scripts/install.sh --global` | Symlinks universal rules into Claude Code / OpenCode; instructions for Cursor/Windsurf. |
-| Per-project | `./scripts/install.sh --project <path>` | Copies `core-rules/` + memory-bank templates into `<path>/.ai/core/`, initializes `<path>/.ai/state/`. |
-| Update | `./scripts/install.sh --update` | `git pull --rebase`, recompile `agent-targets/`, refresh global symlinks. |
+- **`transient`** (default): only `ACTIVE_PLAN.md` + `HANDOFF_LOG.md` (gitignored).
+- **`committed`**: also `PROJECT_CONTEXT.md` + `DECISIONS.md` (index) + `ADR-TEMPLATE.md` +
+  a `decisions/` directory (committed).
+- **`none`**: skip the memory bank entirely.
 
-Per-project injection never overwrites existing files. Gitignore the transient state
-files it creates:
+Content model:
 
-```gitignore
-.ai/state/ACTIVE_PLAN.md
-.ai/state/HANDOFF_LOG.md
-```
-
-## Memory Bank (`.ai/state/`)
-
-Persistent Markdown state to prevent context loss across sessions and models:
-
-- `PROJECT_CONTEXT.md` (committed) — architecture map, entry points, tech stack, invariants.
-- `DECISIONS.md` (committed) — append-only Architecture Decision Records.
-- `ACTIVE_PLAN.md` (gitignored) — current plan, ordered tickets, acceptance criteria.
-- `HANDOFF_LOG.md` (gitignored) — compact `DONE | BLOCKED` execution log.
-
-Every new session reads `PROJECT_CONTEXT.md` and `ACTIVE_PLAN.md` first; before a
-session reset or context-limit, the agent updates `HANDOFF_LOG.md`.
+- `PROJECT_CONTEXT.md` (committed, optional) — a *map*, not a log: architecture, entry
+  points, tech stack, invariants. It grows with the project (no size limit) but changes
+  only when the architecture changes.
+- `DECISIONS.md` (committed, optional) — an index of **per-file ADRs**
+  (`decisions/NNNN-slug.md`). Per-file ADRs are append-only and keep parallel work from
+  conflicting.
+- `ACTIVE_PLAN.md` (gitignored) — sole writer is the Architect.
+- `HANDOFF_LOG.md` (gitignored) — append-only; parallel workers write
+  `HANDOFF_LOG-<worker|session>.md`, and the Architect aggregates.
 
 ## Orchestration
 
-- `orchestration/model-routing-guide.md` — configure Architect/Worker model pairs per provider.
-- `orchestration/handoff-ticket-schema.md` — strict ticket + status-block contract for delegation.
+- `Source/orchestration/model-routing-guide.md` — configure Architect/Worker model pairs.
+- `Source/orchestration/handoff-ticket-schema.md` — strict ticket + status-block contract.
 
 ## Self-Reflection & Evolution
 
 Friction events (corrections, repeated failures, new preferences) trigger a
-`[SELF-REFLECTION]` block with a `Proposed Rule Diff` and four action options
-(`Apply & Commit | Apply Locally Only | Reject | Edit Rule`). Rule files and preset
-repos are **never** modified or committed without explicit approval — see
-`workflows/evolve-rules.md`.
+`[SELF-REFLECTION]` block with a `Proposed Rule Diff` and four action options. Rule files
+and preset repos are never modified or committed without explicit approval — see
+`Source/workflows/evolve-rules.md`.
 
-## Integration with Domain Presets
-
-This preset is domain-agnostic and composes with domain-specific presets. When both are
-present, project-specific rules (e.g. `ios-project-preset` rules in `.ai/ios/` or
-`~/.ios-preset/rules/`) take precedence over these universal rules wherever they
-conflict. The precedence contract is embedded in every compiled entry point.
-
-## Makefile Targets
+## Makefile targets
 
 ```text
-make compile                # python3 scripts/compile_rules.py
-make install-global         # ./scripts/install.sh --global
-make inject-to-project PROJECT=/path/to/project
-make update                 # ./scripts/install.sh --update
-make validate               # py_compile + recompile + header integrity check
+make compile                 # Source/ -> Distributable/
+make install-global          # compile + symlink global entry points
+make inject-to-project PROJECT=/path/to/project [MEMORY_BANK=transient]
+make update                  # git pull --rebase + recompile + refresh symlinks
+make validate                # compile + dedup/header checks + drift check
+make clean                   # delete Distributable/
 ```
 
-## Design Principles
+## Design principles
 
 1. **Zero placeholders** — every script, rule, template, and workflow is complete and executable.
-2. **Deterministic build** — `compile_rules.py` is stdlib-only and reproducible.
-3. **High signal** — imperative, terse, RFC-2119 language throughout.
+2. **Deterministic build** — `compile.py` is stdlib-only, reproducible, and contains no rule prose.
+3. **No duplication** — one authored copy, one generated copy, enforced by `validate.py`.
 4. **Never fabricate** — `UNKNOWN` over guesswork, `[ASSUMPTION]` over silent assumption.
