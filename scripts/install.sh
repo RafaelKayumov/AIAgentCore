@@ -120,6 +120,9 @@ install_project() {
     fi
   done < <(python3 "$HARNESSES_PY" root-dist-files)
 
+  echo "==> Installing project-scoped subagents"
+  python3 "$HARNESSES_PY" install-project-agents "$path" --dist "$ai_core"
+
   case "$mode" in
     committed)
       echo "==> Initializing memory bank (committed + transient)"

@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Canonical subagent roles in `Source/agents/` (`architect`, `worker`) with JSON
+  frontmatter, parsed and validated without third-party dependencies.
+- OpenCode agent rendering to `agents/opencode/<id>.md`; capabilities map to V2
+  `permissions`, delegation to a `subagent` allowlist, and `edit_paths` to edit exceptions.
+- DSH patch-only bundle in `agents/dsh/` that inserts `architect` and `worker` presets and
+  pins the architect's subagent tool to the worker preset and fast tier.
+- Generated `_shared/subagent-routing.md`, embedded into flattened `AGENTS.md` targets.
+- Global OpenCode agent installation (`~/.config/opencode/agents/`) with idempotent symlinks
+  and backups, plus project copies into `.opencode/agents/` with timestamped backups when a
+  generated file changes. The installer creates `opencode.jsonc` with
+  `default_agent: architect` only when absent; an existing file is never merged, and the
+  required line is printed instead.
+- `subagents` blocks in `Source/harnesses.json` (`schema_version: 2`) with a per-tier model
+  map, and validation for formats, deliveries, directories, models, generated artifacts,
+  routing-table coverage, and unresolved `{{AGENT:...}}` placeholders.
+- `make validate` now checks canonical agents and their generated per-harness files.
+
 ### Fixed
 - Claude Code entry point now uses real `@path` imports instead of backticked paths, so
   the shared core and handoff contract actually load.

@@ -25,7 +25,7 @@ update: ## git pull --rebase + recompile + refresh global harnesses
 	$(INSTALL) --update
 
 validate: ## Compile all harnesses to a temp dir + schema/dedup/header checks
-	python3 -m py_compile scripts/compile.py scripts/validate.py scripts/harnesses.py
+	python3 -m py_compile scripts/agents.py scripts/compile.py scripts/validate.py scripts/harnesses.py
 	@tmp=$$(mktemp -d); \
 	python3 scripts/compile.py --all --out "$$tmp" && \
 	python3 scripts/validate.py --dist "$$tmp" --require-all; \

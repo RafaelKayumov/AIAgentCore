@@ -4,5 +4,7 @@
 
 {{REF:handoff-contract}}
 
+{{REF:subagent-routing}}
+
 ## Tool note
 AGENTS.md is the primary cross-tool entry point (OpenCode, Codex, Zed, Aider). Project- or domain-specific rules (e.g. `.ai/ios/`, `.ai/core/`) take precedence wherever they conflict with these universal rules.

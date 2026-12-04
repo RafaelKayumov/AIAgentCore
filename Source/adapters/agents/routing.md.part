@@ -1,0 +1,9 @@
+## Subagent Routing
+
+| Agent | Mode | Use when | Delegates to | Tier |
+|---|---|---|---|---|
+{{AGENT:TABLE}}
+
+Delegation rules:
+{{AGENT:RULES}}
+- If the harness does not expose the named subagent, follow the same role split manually.

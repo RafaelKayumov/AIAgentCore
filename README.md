@@ -40,6 +40,7 @@ ai-agent-core/
 ├── Makefile
 ├── .gitignore                    # ignores Distributable/ (generated)
 ├── scripts/
+│   ├── agents.py                 # canonical subagent role parser + validator
 │   ├── compile.py                # Source/ -> Distributable/ (stdlib, on-demand)
 │   ├── harnesses.py              # reads harnesses.json for list / install
 │   ├── validate.py               # schema + dedup + header integrity checks
@@ -51,6 +52,9 @@ ai-agent-core/
     ├── orchestration/
     │   ├── model-routing-guide.md
     │   └── handoff-ticket-schema.md   # single source of the ticket/status contract
+    ├── agents/                   # canonical subagent roles (JSON frontmatter + prompt)
+    │   ├── architect.md
+    │   └── worker.md
     ├── memory-bank/              # PROJECT_CONTEXT, DECISIONS (index), ADR-TEMPLATE, ACTIVE_PLAN, HANDOFF_LOG
     ├── workflows/                # task-decomposition, root-cause-debugging, evolve-rules, pre-flight audit
     └── adapters/                 # thin tool deltas (the ONLY tool-specific content)
@@ -61,14 +65,19 @@ ai-agent-core/
         ├── cursor.part           # -> .cursorrules
         ├── windsurf.part         # -> .windsurfrules
         ├── architect-mode.part   # -> roo-cline/architect-mode.md
-        └── code-worker-mode.part # -> roo-cline/code-worker-mode.md
+        ├── code-worker-mode.part # -> roo-cline/code-worker-mode.md
+        └── agents/               # per-harness subagent templates
+            ├── opencode.md.part  # -> agents/opencode/<id>.md
+            ├── routing.md.part   # -> _shared/subagent-routing.md
+            └── dsh/              # -> agents/dsh/ (patch-only bundle)
 ```
 
 ## Harness registry (`Source/harnesses.json`)
 
 Every supported harness — its global path, project path, delivery mode, and content
 strategy — is declared in `Source/harnesses.json`, the single source of truth consumed by
-`compile.py`, `scripts/harnesses.py`, and `validate.py`. Two content strategies exist:
+`compile.py`, `scripts/harnesses.py`, and `validate.py`. `schema_version` is `2`; the bump
+added the optional `subagents` blocks. Two content strategies exist:
 
 - **`thin_reference`** — the entry point imports `_shared/universal-core.md` with the
   harness's reference syntax (Claude Code `@path`); one canonical copy on disk, but the
@@ -77,6 +86,12 @@ strategy — is declared in `Source/harnesses.json`, the single source of truth 
   treat references as literal text (DSH, Codex, OpenCode, Cursor, …). These are *generated*
   copies of the same canonical body; `validate.py` asserts they embed each rule exactly once
   and that thin targets embed it zero times.
+
+A harness may also declare a `subagents` block: `format`, `dist_dir`, `global_dir`,
+`project_dir`, `global_delivery`, `project_delivery`, and a `models` tier map. The
+`opencode` harness uses `format: opencode-agent-md` with symlinked global agents and
+project copies; `deepseek-dsh` uses `format: dsh-agent-presets` with a manual, profile-global
+bundle. Model IDs for the `reasoning` and `fast` tiers live only in this block.
 
 | Mode | Mechanism |
 |---|---|
@@ -99,6 +114,46 @@ DeepSeek Harness reads `~/.dsh/AGENTS.md` and `~/.agents/AGENTS.md` as one user-
 group and deduplicates identical content, so both are linked to the same file without
 double-loading; `~/.agents/` also serves the emerging cross-agent global standard.
 
+## Subagents (OpenCode + DSH)
+
+Roles are authored once in `Source/agents/*.md` as JSON frontmatter plus a Markdown
+prompt. Frontmatter is harness-neutral: `id`, `name`, `description`, `when`, `mode`,
+`tier`, `capabilities`, `delegates`, and optional `edit_paths`, `steps`, `color`, and
+`order`. Model IDs live in `Source/harnesses.json` under each harness's
+`subagents.models` tier map, never in a role file.
+
+`compile.py` renders each role per harness:
+
+- `Distributable/agents/opencode/<id>.md` — OpenCode agent Markdown. Capabilities become
+  `permissions`; `delegate` becomes a `subagent` allowlist; `edit_paths` narrows a denied
+  `edit` permission.
+- `Distributable/agents/dsh/` — a patch-only DSH bundle that inserts `architect` and
+  `worker` presets. The architect's `subagent` tool is pinned to the `worker` preset and
+  the worker's `fast` model tier.
+- `Distributable/_shared/subagent-routing.md` — the generated "when to use" table,
+  embedded into the shared flattened `AGENTS.md` adapter used by OpenCode, DSH, Codex,
+  `~/.agents`, and Cline.
+
+Install:
+
+- `./scripts/install.sh --global --only opencode` symlinks each agent into
+  `~/.config/opencode/agents/`. Existing files are backed up before replacement, and
+  reruns are idempotent. If `~/.config/opencode/opencode.jsonc` is absent, the installer
+  creates it with `"default_agent": "architect"`; if it exists, the installer prints the
+  line to add and never rewrites the file.
+- `./scripts/install.sh --project <path>` copies agents into `<path>/.opencode/agents/`.
+  Identical files are left alone; changed generated files are replaced with a
+  timestamped backup.
+- DSH presets are profile-global and manual. Run `--global` (or `make compile`), then
+  install `Distributable/agents/dsh` through `plugin_manager` with a `link:` spec. The
+  generated `agents/dsh/README.md` contains the exact steps.
+
+Two roles ship now: `architect` (primary, reasoning tier, delegates to `worker`) and
+`worker` (subagent, fast tier, no delegation). OpenCode enforces the architect's
+`edit_paths` as permission exceptions; DSH's filesystem tool has no path-scoped permission
+model, so the same restriction there is prompt-guarded. Claude Code subagent files are not
+generated yet; the CLAUDE.md adapter keeps its existing Task-tool guidance.
+
 ## Requirements
 
 - **Python 3.7+** (standard library only — no third-party packages). Used by `compile.py` and
@@ -115,6 +170,7 @@ cd ~/.ai-core
 ./scripts/install.sh --global     # compile + install enabled harnesses
 # or restrict to a subset (compiles only those):
 # ./scripts/install.sh --global --only codex,gemini-cli
+# OpenCode also installs its subagents into ~/.config/opencode/agents/.
 ```
 
 ## Memory bank (`.ai/state/`)

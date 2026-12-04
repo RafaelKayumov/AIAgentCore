@@ -1,0 +1,28 @@
+# AI Agent Core — DeepSeek Harness presets
+
+Generated bundle. Do not edit by hand.
+
+## Install (manual)
+
+DSH presets are profile-global; they are not installed per project. The
+`plugin_manager` tool installs a local bundle with a `link:` spec.
+
+1. Copy this `agents/dsh` directory to a stable location, for example
+   `~/.ai-core/Distributable/agents/dsh`.
+2. In a DSH session with the Standard preset, ask:
+
+   ```text
+   Use plugin_manager to install the local bundle at
+   link:/Users/<you>/.ai-core/Distributable/agents/dsh
+   ```
+
+3. Restart the runtime if the tool reports `restart-required`.
+4. Start a new session and select the `architect` preset.
+5. The architect delegates bounded work to `worker` through the subagent tool.
+
+The bundle is patch-only: it inserts the preset declarations below and does
+not ship runtime code.
+
+## Presets
+
+{{AGENT:LIST}}

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "harnesses": [
     {
       "id": "claude-code",
@@ -23,6 +23,20 @@
       "global_delivery": "symlink",
       "content_strategy": "flattened",
       "enabled_by_default": true,
+      "subagents": {
+        "format": "opencode-agent-md",
+        "dist_dir": "agents/opencode",
+        "global_dir": "~/.config/opencode/agents",
+        "project_dir": ".opencode/agents",
+        "global_delivery": "symlink",
+        "project_delivery": "copy",
+        "config_file": "~/.config/opencode/opencode.jsonc",
+        "default_agent": "architect",
+        "models": {
+          "reasoning": null,
+          "fast": null
+        }
+      },
       "overlap_notes": "May fall back to ~/.claude/CLAUDE.md; CLAUDE.md stays a thin import, not a full copy of the body."
     },
     {
@@ -35,7 +49,27 @@
       "global_delivery": "symlink",
       "content_strategy": "flattened",
       "enabled_by_default": true,
-      "overlap_notes": "DSH also reads ~/.agents/AGENTS.md in one group and deduplicates identical content, so both links render once."
+      "subagents": {
+        "format": "dsh-agent-presets",
+        "dist_dir": "agents/dsh",
+        "global_dir": null,
+        "project_dir": null,
+        "global_delivery": "manual",
+        "project_delivery": "none",
+        "config_file": null,
+        "default_agent": null,
+        "models": {
+          "reasoning": {
+            "provider": "deepseek-account",
+            "model": "deepseek-v4-pro"
+          },
+          "fast": {
+            "provider": "deepseek-account",
+            "model": "deepseek-flash"
+          }
+        }
+      },
+      "overlap_notes": "DSH also reads ~/.agents/AGENTS.md in one group and deduplicates identical content, so both links render once. Agent presets are a generated bundle installed through the DSH plugin manager."
     },
     {
       "id": "agents-standard",
